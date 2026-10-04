@@ -25,3 +25,6 @@ dist-ssr
 *.sw?
 out/*
 release/*
+backup/
+*.bak
+dev-app-update.yml

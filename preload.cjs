@@ -9,12 +9,22 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setTraySetting: (val) => ipcRenderer.send('set-tray-setting', val),
   getJunkSizes: () => ipcRenderer.invoke('get-junk-sizes'),
   cleanJunk: (targets) => ipcRenderer.invoke('clean-junk', targets),
-  onCleanProgress: (callback) => ipcRenderer.on('clean-progress', (e, val) => callback(val)),
+  onCleanProgress: (callback) => {
+    ipcRenderer.removeAllListeners('clean-progress');
+    ipcRenderer.on('clean-progress', (e, val) => callback(val));
+  },
   freeRam: () => ipcRenderer.invoke('free-ram'),
-  onRamProgress: (callback) => ipcRenderer.on('ram-progress', (e, val) => callback(val)),
+  optimizeTrim: () => ipcRenderer.invoke('optimize-trim'),
+  onRamProgress: (callback) => {
+    ipcRenderer.removeAllListeners('ram-progress');
+    ipcRenderer.on('ram-progress', (e, val) => callback(val));
+  },
   shredFile: (type) => ipcRenderer.invoke('shred-file', type),
   showShredMenu: () => ipcRenderer.invoke('show-shred-menu'),
-  onShredProgress: (callback) => ipcRenderer.on('shred-progress', (e, val) => callback(val)),
+  onShredProgress: (callback) => {
+    ipcRenderer.removeAllListeners('shred-progress');
+    ipcRenderer.on('shred-progress', (e, val) => callback(val));
+  },
 
   scheduleShutdown: (seconds) => ipcRenderer.invoke('schedule-shutdown', seconds),
   scheduleSmartShutdown: (mbThreshold, durationMin, delayMin) => ipcRenderer.invoke('schedule-smart-shutdown', mbThreshold, durationMin, delayMin),
@@ -26,7 +36,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   runDebloatAction: (actionId) => ipcRenderer.invoke('run-debloat-action', actionId),
   checkDebloatStatus: () => ipcRenderer.invoke('check-debloat-status'),
   updateTrayLabels: (labels) => ipcRenderer.send('update-tray-labels', labels),
-  onOpenRamOptimizer: (callback) => ipcRenderer.on('open-ram-optimizer', () => callback()),
+  onOpenRamOptimizer: (callback) => {
+    ipcRenderer.removeAllListeners('open-ram-optimizer');
+    ipcRenderer.on('open-ram-optimizer', () => callback());
+  },
   
   getDesktopLayouts: () => ipcRenderer.invoke('get-desktop-layouts'),
   saveDesktopLayout: (name) => ipcRenderer.invoke('save-desktop-layout', name),
@@ -60,9 +73,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   
   // Quick App Installer (Winget)
   quickInstall: (appIds) => ipcRenderer.invoke('quick-install', appIds),
+  getInstalledApps: (appList) => ipcRenderer.invoke('get-installed-apps', appList),
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   onQuickInstallProgress: (callback) => {
     ipcRenderer.removeAllListeners('quick-install-progress');
     ipcRenderer.on('quick-install-progress', (e, data) => callback(data));
-  }
+  },
+  
+  // Notification
+  showNotification: (title, body) => ipcRenderer.invoke('show-notification', { title, body })
 });

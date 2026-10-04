@@ -2,6 +2,7 @@
 import '@fortawesome/fontawesome-free/css/all.min.css';
 
 window.mainViewForwardStack = [];
+const t = (key) => (window.appTranslations && window.appTranslations[key]) ? window.appTranslations[key] : key;
 let currentDictionary = {};
 let currentLang = localStorage.getItem('appLang') || (navigator.language.startsWith('tr') ? 'tr' : 'en');
 
@@ -75,6 +76,9 @@ document.addEventListener('DOMContentLoaded', () => {
       views.forEach(view => {
         view.classList.remove('active');
       });
+      document.querySelectorAll('.sub-view').forEach(sv => sv.classList.remove('active-sub'));
+      viewStack = [];
+      forwardStack = [];
 
       // Show target view
       const targetId = link.getAttribute('data-target');
@@ -87,6 +91,9 @@ document.addEventListener('DOMContentLoaded', () => {
     aboutBtn.addEventListener('click', () => {
       navLinks.forEach(l => l.classList.remove('active'));
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.querySelectorAll('.sub-view').forEach(sv => sv.classList.remove('active-sub'));
+      viewStack = [];
+      forwardStack = [];
       const aboutView = document.getElementById('about');
       if (aboutView) aboutView.classList.add('active');
     });
@@ -122,10 +129,11 @@ document.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => {
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(10px)';
-      toast.style.transition = 'all 0.3s ease';
+      toast.style.transition = 'none';
       setTimeout(() => toast.remove(), 300);
     }, 3000);
   }
+  window.showToast = showToast;
 
   // --- Dashboard Logic ---
   if (window.electronAPI) {
@@ -174,7 +182,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (needsRefresh) {
           hwContainer.innerHTML = `
                     <div id="hw-loading" style="color: var(--text-muted); font-size: 14px; display: flex; align-items: center; gap: 8px;">
-                       <div style="width: 16px; height: 16px; border: 2px solid var(--primary); border-top-color: transparent; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+                       <div class="spinner" style="width: 16px; height: 16px; border: 2px solid var(--primary); border-top-color: transparent; border-radius: 50%;"></div>
                        <span data-i18n="hw_loading">${getLbl('hw_loading', '...')}</span>
                     </div>
                   `;
@@ -261,9 +269,17 @@ document.addEventListener('DOMContentLoaded', () => {
     }).catch(e => console.error(e));
 
     let uptimeTick = 0;
+    const dashboardView = document.getElementById('dashboard');
+    const ramCleanSubView = document.getElementById('subview-ram-clean');
+    const systemUptimeEl = document.getElementById('system-uptime');
+    const ramGaugeFillEl = document.getElementById('ram-gauge-fill');
+    const ramGaugeValEl = document.getElementById('ram-gauge-value');
+    const ramCardStandbyEl = document.getElementById('ram-card-standby');
+    const ramCardTotalEl = document.getElementById('ram-card-total');
+
     async function refreshStats() {
-      const isDashboardVisible = document.getElementById('dashboard').classList.contains('active');
-      const isRamViewVisible = document.getElementById('subview-ram-clean') && document.getElementById('subview-ram-clean').classList.contains('active-sub');
+      const isDashboardVisible = dashboardView && dashboardView.classList.contains('active');
+      const isRamViewVisible = ramCleanSubView && ramCleanSubView.classList.contains('active-sub');
 
       // Eğer ne Sistem Özeti ne de RAM sayfası açıksa, arka planı hiç yorma!
       if (!isDashboardVisible && !isRamViewVisible) {
@@ -280,31 +296,30 @@ document.addEventListener('DOMContentLoaded', () => {
             let uptimeStr = '';
             if (days > 0) uptimeStr += `${days} ${currentDictionary.unit_day || 'Day'}, `;
             uptimeStr += `${hours} ${currentDictionary.unit_hour || 'Hour'}, ${minutes} ${currentDictionary.unit_min || 'Min'}`;
-            const uEl = document.getElementById('system-uptime');
-            if (uEl && uEl.innerText !== uptimeStr) {
-               uEl.innerText = uptimeStr;
+            if (systemUptimeEl && systemUptimeEl.innerText !== uptimeStr) {
+               systemUptimeEl.innerText = uptimeStr;
             }
           }
         }
 
         if (isRamViewVisible) {
           // RAM Viz Updates
-          const gaugeFill = document.getElementById('ram-gauge-fill');
-          const gaugeVal = document.getElementById('ram-gauge-value');
-          const cardStandby = document.getElementById('ram-card-standby');
-          const cardTotal = document.getElementById('ram-card-total');
-
-          if (gaugeFill && gaugeVal) {
+          if (ramGaugeFillEl && ramGaugeValEl) {
             const pct = parseInt(stats.ramUsage) || 0;
             const newText = `${pct}%`;
-            if (gaugeVal.innerText !== newText) {
-              gaugeVal.innerText = newText;
+            if (ramGaugeValEl.innerText !== newText) {
+              ramGaugeValEl.innerText = newText;
               const offset = 628 - (628 * pct) / 100;
-              gaugeFill.style.strokeDashoffset = offset;
+              ramGaugeFillEl.style.strokeDashoffset = offset;
             }
           }
-          if (cardStandby && cardStandby.innerText !== String(stats.ramUsage)) cardStandby.innerText = stats.ramUsage;
-          if (cardTotal && stats.hardware && cardTotal.innerText !== String(stats.hardware.ram)) cardTotal.innerText = stats.hardware.ram;
+          if (ramCardStandbyEl) {
+            const standbyText = stats.usedGB ? `${stats.ramUsage} (${stats.usedGB} GB)` : stats.ramUsage;
+            if (ramCardStandbyEl.innerText !== standbyText) {
+              ramCardStandbyEl.innerText = standbyText;
+            }
+          }
+          if (ramCardTotalEl && stats.hardware && ramCardTotalEl.innerText !== String(stats.hardware.ram)) ramCardTotalEl.innerText = stats.hardware.ram;
         }
 
         uptimeTick++;
@@ -376,6 +391,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const subViewJunk = document.getElementById('subview-clean-junk');
   const subViewHistory = document.getElementById('subview-history');
   const subViewRam = document.getElementById('subview-ram-clean');
+  const subViewAutoRam = document.getElementById('subview-auto-ram');
 
   const cleanOptions = document.getElementById('clean-page-options');
   const cleanProgress = document.getElementById('clean-page-progress');
@@ -508,76 +524,384 @@ document.addEventListener('DOMContentLoaded', () => {
     const historyStr = localStorage.getItem('cleanHistory');
     const listDiv = document.getElementById('history-list');
     const emptyDiv = document.getElementById('history-empty');
+    const btnClear = document.getElementById('btn-clear-history');
     listDiv.innerHTML = '';
     if (!historyStr) {
       listDiv.classList.add('hidden');
       emptyDiv.classList.remove('hidden');
+      if (btnClear) btnClear.disabled = true;
       return;
     }
     const history = JSON.parse(historyStr);
     if (history.length === 0) {
       listDiv.classList.add('hidden');
       emptyDiv.classList.remove('hidden');
+      if (btnClear) btnClear.disabled = true;
       return;
     }
+    if (btnClear) btnClear.disabled = false;
     listDiv.classList.remove('hidden');
     emptyDiv.classList.add('hidden');
 
+    const targetKeyMap = {
+      user_temp: 'chk_temp_u',
+      win_temp: 'chk_temp_w',
+      win_update: 'chk_upd',
+      prefetch: 'chk_pref',
+      win_logs: 'chk_logs',
+      delivery_opt: 'chk_opt',
+      minidumps: 'chk_minidump',
+      thumb_cache: 'chk_thumb',
+      defender: 'chk_def',
+      wer: 'chk_wer',
+      inet_cache: 'chk_inet',
+      dx_cache: 'chk_dx',
+      recycle_bin: 'chk_recycle_bin',
+      app_brave: 'clean_browser_brave',
+      app_chrome: 'clean_browser_chrome',
+      app_edge: 'clean_browser_edge',
+      app_opera: 'clean_browser_opera',
+      app_opera_gx: 'clean_browser_opera_gx',
+      app_firefox: 'clean_browser_firefox',
+      app_vivaldi: 'clean_browser_vivaldi',
+      app_yandex: 'clean_browser_yandex'
+    };
+
+    const fallbackNames = {
+      user_temp: currentLang === 'en' ? 'User Temp Files' : 'Kullanc Geici Dosyalar',
+      win_temp: currentLang === 'en' ? 'Windows Temp Files' : 'Windows Geici Dosyalar',
+      win_update: currentLang === 'en' ? 'Windows Update Cache' : 'Windows Gncelleme nbellei',
+      prefetch: currentLang === 'en' ? 'Prefetch Traces' : 'Prefetch zleri',
+      win_logs: currentLang === 'en' ? 'Windows Log Files' : 'Windows Gnlk Dosyalar',
+      delivery_opt: currentLang === 'en' ? 'Delivery Optimization' : 'Teslim yiletirme Dosyalar',
+      minidumps: currentLang === 'en' ? 'Minidump Crash Files' : 'Minidump Hata Dkmleri',
+      thumb_cache: currentLang === 'en' ? 'Thumbnail Cache' : 'Kk Resim nbellei',
+      defender: currentLang === 'en' ? 'Defender Scan Cache' : 'Defender Virs nbellei',
+      wer: currentLang === 'en' ? 'Windows Error Reports' : 'Windows Hata Raporlar',
+      inet_cache: currentLang === 'en' ? 'Temporary Internet Files' : 'Geici nternet Dosyalar',
+      dx_cache: currentLang === 'en' ? 'DirectX Shader Cache' : 'DirectX Glgelendirici nbellei',
+      recycle_bin: currentLang === 'en' ? 'Recycle Bin' : 'Geri Dnm Kutusu',
+      app_brave: 'Brave nbellek',
+      app_chrome: 'Chrome nbellek',
+      app_edge: 'Edge nbellek',
+      app_opera: 'Opera nbellek',
+      app_opera_gx: 'Opera GX nbellek',
+      app_firefox: 'Firefox nbellek',
+      app_vivaldi: 'Vivaldi nbellek',
+      app_yandex: 'Yandex nbellek'
+    };
+
     history.slice().reverse().forEach(item => {
       const div = document.createElement('div');
-      div.className = 'history-item';
-      
-      // Localize target names if they match check keys
-      const localizedTargets = item.targets.map(t => currentDictionary[`chk_${t}`] || t);
+      div.className = 'history-card';
 
-      div.innerHTML = `<h4>${item.date}</h4><p>${currentDictionary.ram_res_f || 'Freed:'} ${item.mb} MB</p><p style="margin-top:4px">${currentDictionary.sub_tw_p?.split('/')[1] || 'Scope:'} ${localizedTargets.join(', ')}</p>`;
+      const mbNum = parseFloat(item.mb) || 0;
+      let freedHtml = '';
+      if (mbNum >= 1024) {
+        const gb = (mbNum / 1024).toFixed(2);
+        freedHtml = `<i class="fa-solid fa-sparkles"></i> ${gb} GB <span style="font-size:12px; opacity:0.85; font-weight:500;">(${Math.round(mbNum).toLocaleString()} MB)</span>`;
+      } else {
+        freedHtml = `<i class="fa-solid fa-sparkles"></i> ${mbNum.toFixed(1)} MB`;
+      }
+
+      const chipsHtml = (item.targets || []).map(t => {
+        const locKey = targetKeyMap[t];
+        const name = (locKey && currentDictionary[locKey]) || fallbackNames[t] || t;
+        return `<span class="history-chip">${name}</span>`;
+      }).join('');
+
+      div.innerHTML = `
+        <div class="history-card-header">
+          <div class="history-card-date">
+            <i class="fa-regular fa-clock"></i>
+            <span>${item.date}</span>
+          </div>
+          <div class="history-freed-badge">
+            ${freedHtml}
+          </div>
+        </div>
+        <div class="history-card-body">
+          <span class="history-targets-lbl">${currentLang === 'en' ? 'Cleaned Locations' : 'Temizlenen Konumlar'}</span>
+          <div class="history-chips-container">
+            ${chipsHtml}
+          </div>
+        </div>
+      `;
       listDiv.appendChild(div);
     });
   }
 
   let junkSizesData = {};
 
-  function updateTotalSelectedSize() {
-    let totalBytes = 0;
-    document.querySelectorAll('#clean-page-options input[type="checkbox"]:checked').forEach(cb => {
-      if (junkSizesData[cb.value]) totalBytes += junkSizesData[cb.value];
-    });
-    const mb = (totalBytes / (1024 * 1024)).toFixed(2);
-    const span = document.getElementById('total-selected-size');
-    const label = currentDictionary.clean_summary || (currentLang === 'en' ? 'To Be Cleaned' : 'Temizlenecek');
-    if (span) span.innerText = `${mb} MB ${label}`;
+  const systemItemsDef = [
+    { id: 'user_temp', nameKey: 'chk_temp_u', defaultName: 'Geici Dosyalar (Kullanc)', sub: '%TEMP%', defaultChecked: false },
+    { id: 'win_temp', nameKey: 'chk_temp_w', defaultName: 'Geici Dosyalar (Windows)', sub: 'C:\\Windows\\Temp', defaultChecked: false },
+    { id: 'win_update', nameKey: 'chk_upd', defaultName: 'Windows Gncelleme nbellei', sub: 'C:\\Windows\\SoftwareDistribution\\Download', defaultChecked: false },
+    { id: 'prefetch', nameKey: 'chk_pref', defaultName: 'Prefetch zleri', sub: 'C:\\Windows\\Prefetch', defaultChecked: false },
+    { id: 'win_logs', nameKey: 'chk_logs', defaultName: 'Windows Gnlk Dosyalar', sub: 'C:\\Windows\\Logs & Panther', defaultChecked: false },
+    { id: 'delivery_opt', nameKey: 'chk_opt', defaultName: 'Teslim yiletirme Dosyalar', sub: 'SoftwareDistribution\\DeliveryOptimization', defaultChecked: false },
+    { id: 'minidumps', nameKey: 'chk_minidump', defaultName: 'Mini Dkm Dosyalar', sub: 'Minidump & CrashDumps', defaultChecked: false },
+    { id: 'thumb_cache', nameKey: 'chk_thumb', defaultName: 'Kk Resim nbellei', sub: '%LOCALAPPDATA%\\Explorer', defaultChecked: false },
+    { id: 'defender', nameKey: 'chk_def', defaultName: 'Microsoft Defender nbellei', sub: 'ProgramData\\Defender', defaultChecked: false },
+    { id: 'wer', nameKey: 'chk_wer', defaultName: 'Windows Hata Raporlar', sub: 'ProgramData\\Windows\\WER', defaultChecked: false },
+    { id: 'inet_cache', nameKey: 'chk_inet', defaultName: 'Geici nternet Dosyalar', sub: 'INetCache & WebCache', defaultChecked: false },
+    { id: 'dx_cache', nameKey: 'chk_dx', defaultName: 'DirectX Shader nbellei', sub: 'D3DSCache / shader cache', defaultChecked: false },
+    { id: 'recycle_bin', nameKey: 'chk_recycle_bin', defaultName: 'Geri Dnm Kutusu', sub: 'C:\\$Recycle.Bin', defaultChecked: false }
+  ];
+
+  function formatByteSize(bytes) {
+    if (!bytes || bytes <= 0) return '0.00 MB';
+    if (bytes >= 1024 * 1024 * 1024) {
+      return (bytes / (1024 * 1024 * 1024)).toFixed(1) + ' GB';
+    }
+    return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
-  document.querySelectorAll('#clean-page-options input[type="checkbox"]').forEach(cb => {
-    cb.addEventListener('change', updateTotalSelectedSize);
-  });
+  function updateSystemGroupUI() {
+    const items = document.querySelectorAll('.chk-system-item');
+    const checkedItems = document.querySelectorAll('.chk-system-item:checked');
+    const chkGroupSystem = document.getElementById('chk-group-system');
+    if (chkGroupSystem) {
+      if (items.length === 0 || checkedItems.length === 0) {
+        chkGroupSystem.checked = false;
+        chkGroupSystem.indeterminate = false;
+      } else if (checkedItems.length === items.length) {
+        chkGroupSystem.checked = true;
+        chkGroupSystem.indeterminate = false;
+      } else {
+        chkGroupSystem.checked = false;
+        chkGroupSystem.indeterminate = true;
+      }
+    }
+
+    let selectedBytes = 0;
+    let totalBytes = 0;
+    items.forEach(cb => {
+      const b = junkSizesData[cb.value] || 0;
+      totalBytes += b;
+      if (cb.checked) selectedBytes += b;
+    });
+
+    const badge = document.getElementById('size-group-system');
+    if (badge) badge.innerText = `${formatByteSize(selectedBytes)} / ${formatByteSize(totalBytes)}`;
+  }
+
+  function updateAppsGroupUI() {
+    const items = document.querySelectorAll('.chk-app-item');
+    const checkedItems = document.querySelectorAll('.chk-app-item:checked');
+    const chkGroupApps = document.getElementById('chk-group-apps');
+    if (chkGroupApps) {
+      if (items.length === 0 || checkedItems.length === 0) {
+        chkGroupApps.checked = false;
+        chkGroupApps.indeterminate = false;
+      } else if (checkedItems.length === items.length) {
+        chkGroupApps.checked = true;
+        chkGroupApps.indeterminate = false;
+      } else {
+        chkGroupApps.checked = false;
+        chkGroupApps.indeterminate = true;
+      }
+    }
+
+    let selectedBytes = 0;
+    let totalBytes = 0;
+    items.forEach(cb => {
+      const b = junkSizesData[cb.value] || 0;
+      totalBytes += b;
+      if (cb.checked) selectedBytes += b;
+    });
+
+    const badge = document.getElementById('size-group-apps');
+    if (badge) badge.innerText = `${formatByteSize(selectedBytes)} / ${formatByteSize(totalBytes)}`;
+  }
+
+  function updateTotalSelectedSize() {
+    let totalBytes = 0;
+    let checkedCount = 0;
+    document.querySelectorAll('#clean-page-options input[type="checkbox"]:checked:not(.group-master-checkbox)').forEach(cb => {
+      checkedCount++;
+      if (junkSizesData[cb.value]) totalBytes += junkSizesData[cb.value];
+    });
+    const span = document.getElementById('total-selected-size');
+    const label = currentDictionary.clean_summary || (currentLang === 'en' ? 'To Be Cleaned' : 'Temizlenecek');
+    if (span) span.innerText = `${formatByteSize(totalBytes)} ${label}`;
+
+    const btnStartClean = document.getElementById('btn-start-clean');
+    if (btnStartClean) {
+      btnStartClean.disabled = (checkedCount === 0);
+    }
+  }
+
+  function updateAllCleanSizes() {
+    updateSystemGroupUI();
+    updateAppsGroupUI();
+    updateTotalSelectedSize();
+  }
+
+  // Accordion Expand / Collapse Listeners
+  const accSystem = document.getElementById('accordion-system');
+  const accHeaderSystem = document.getElementById('accordion-header-system');
+  const accApps = document.getElementById('accordion-apps');
+  const accHeaderApps = document.getElementById('accordion-header-apps');
+
+  if (accHeaderSystem) {
+    accHeaderSystem.addEventListener('click', (e) => {
+      if (e.target.closest('.group-master-checkbox')) return;
+      accSystem.classList.toggle('open');
+    });
+  }
+
+  if (accHeaderApps) {
+    accHeaderApps.addEventListener('click', (e) => {
+      if (e.target.closest('.group-master-checkbox')) return;
+      accApps.classList.toggle('open');
+    });
+  }
+
+  // Master Checkbox Listeners
+  const chkGroupSystem = document.getElementById('chk-group-system');
+  const chkGroupApps = document.getElementById('chk-group-apps');
+
+  if (chkGroupSystem) {
+    chkGroupSystem.addEventListener('change', () => {
+      const isChecked = chkGroupSystem.checked;
+      document.querySelectorAll('.chk-system-item').forEach(cb => {
+        cb.checked = isChecked;
+      });
+      updateAllCleanSizes();
+    });
+  }
+
+  if (chkGroupApps) {
+    chkGroupApps.addEventListener('change', () => {
+      const isChecked = chkGroupApps.checked;
+      document.querySelectorAll('.chk-app-item').forEach(cb => {
+        cb.checked = isChecked;
+      });
+      updateAllCleanSizes();
+    });
+  }
 
   async function loadJunkSizes() {
-    const ids = ['user_temp', 'win_temp', 'win_update', 'prefetch', 'win_logs', 'delivery_opt', 'minidumps', 'thumb_cache', 'defender', 'wer', 'inet_cache', 'dx_cache', 'recycle_bin'];
     const calculatingLabel = currentDictionary.clean_calculating || '...';
-    ids.forEach(id => {
-      const el = document.getElementById(`size-${id}`);
-      if (el) el.innerText = calculatingLabel;
-    });
+
+    const sysContainer = document.getElementById('system-clean-container');
+    if (sysContainer) {
+      sysContainer.innerHTML = `
+        <div style="color:var(--text-muted); font-size:14px; padding:16px; grid-column: 1 / -1; text-align:center;">
+          <i class="fa-solid fa-spinner fa-spin" style="margin-right:8px;"></i> <span>${calculatingLabel}</span>
+        </div>
+      `;
+    }
+
+    const appsContainer = document.getElementById('apps-clean-container');
+    if (appsContainer) {
+      appsContainer.innerHTML = `
+        <div style="color:var(--text-muted); font-size:14px; padding:16px; grid-column: 1 / -1; text-align:center;">
+          <i class="fa-solid fa-spinner fa-spin" style="margin-right:8px;"></i> <span>${calculatingLabel}</span>
+        </div>
+      `;
+    }
+
+    const badgeSys = document.getElementById('size-group-system');
+    if (badgeSys) badgeSys.innerText = calculatingLabel;
+    const badgeApps = document.getElementById('size-group-apps');
+    if (badgeApps) badgeApps.innerText = calculatingLabel;
+
+    const chkSys = document.getElementById('chk-group-system');
+    if (chkSys) {
+      chkSys.checked = false;
+      chkSys.indeterminate = false;
+    }
+    const chkApps = document.getElementById('chk-group-apps');
+    if (chkApps) {
+      chkApps.checked = false;
+      chkApps.indeterminate = false;
+    }
+
+    const btnStartClean = document.getElementById('btn-start-clean');
+    if (btnStartClean) {
+      btnStartClean.disabled = true;
+    }
 
     if (window.electronAPI) {
       const res = await window.electronAPI.getJunkSizes();
-      if (res.success && res.sizes) {
+      if (res && res.success && res.sizes) {
         junkSizesData = res.sizes;
-        ids.forEach(id => {
-          const bytes = res.sizes[id] || 0;
-          const mb = (bytes / (1024 * 1024)).toFixed(2);
-          const el = document.getElementById(`size-${id}`);
-          if (el) el.innerText = `${mb} MB`;
-        });
-        updateTotalSelectedSize();
+
+        // Render System Items dynamically
+        if (sysContainer) {
+          sysContainer.innerHTML = '';
+          systemItemsDef.forEach(item => {
+            const label = document.createElement('label');
+            label.className = 'clean-card';
+            const name = (item.nameKey && currentDictionary[item.nameKey]) || item.defaultName;
+            const bytes = res.sizes[item.id] || 0;
+            const mb = (bytes / (1024 * 1024)).toFixed(2);
+            const sizeStr = bytes >= 1024 * 1024 * 1024 ? `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB` : `${mb} MB`;
+
+            label.innerHTML = `
+              <input type="checkbox" value="${item.id}" class="chk-system-item" ${item.defaultChecked ? 'checked' : ''}>
+              <div style="flex-grow: 1; text-align: left;">
+                <span style="font-weight: 600; font-size: 15px; color: var(--text-main);">${name}</span>
+                <span style="display:block; font-size:11px; color:var(--text-muted); margin-top:3px;">${item.sub}</span>
+              </div>
+              <span class="size-badge" id="size-${item.id}" style="align-self: center;">${sizeStr}</span>
+            `;
+            sysContainer.appendChild(label);
+          });
+
+          sysContainer.querySelectorAll('.chk-system-item').forEach(cb => {
+            cb.addEventListener('change', updateAllCleanSizes);
+          });
+        }
+
+        // Render App Items dynamically
+        if (appsContainer) {
+          appsContainer.innerHTML = '';
+          const detectedApps = res.apps || [];
+          if (detectedApps.length === 0) {
+            const noAppsMsg = currentDictionary.clean_no_apps_found || 'Desteklenen tarayc uygulamas bulunamad.';
+            appsContainer.innerHTML = `<div style="color:var(--text-muted); font-size:14px; padding:12px; grid-column: 1 / -1; text-align:center;">${noAppsMsg}</div>`;
+          } else {
+            const subText = currentDictionary.clean_browser_sub || (currentLang === 'en' ? 'Browser cache and temporary files' : 'Tarayc nbellek ve geici dosyalar');
+            detectedApps.forEach(app => {
+              const label = document.createElement('label');
+              label.className = 'clean-card';
+              const name = (app.nameKey && currentDictionary[app.nameKey]) || app.defaultName;
+              const mb = (app.size / (1024 * 1024)).toFixed(2);
+              const sizeStr = app.size >= 1024 * 1024 * 1024 ? `${(app.size / (1024 * 1024 * 1024)).toFixed(2)} GB` : `${mb} MB`;
+              
+              label.innerHTML = `
+                <input type="checkbox" value="${app.id}" class="chk-app-item">
+                <div style="flex-grow: 1; text-align: left;">
+                  <span style="font-weight: 600; font-size: 15px; color: var(--text-main); display:flex; align-items:center; gap:8px;">
+                    <i class="${app.icon || 'fa-solid fa-globe'}" style="color: var(--primary);"></i> ${name}
+                  </span>
+                  <span style="display:block; font-size:11px; color:var(--text-muted); margin-top:3px;">${subText}</span>
+                </div>
+                <span class="size-badge" id="size-${app.id}" style="align-self: center;">${sizeStr}</span>
+              `;
+              appsContainer.appendChild(label);
+            });
+
+            appsContainer.querySelectorAll('.chk-app-item').forEach(cb => {
+              cb.addEventListener('change', updateAllCleanSizes);
+            });
+          }
+        }
+
+        updateAllCleanSizes();
       } else {
-        ids.forEach(id => {
-          const el = document.getElementById(`size-${id}`);
-          if (el) el.innerText = '0.00 MB';
-        });
+        if (sysContainer) {
+          sysContainer.innerHTML = '<div style="color:var(--text-muted); font-size:14px; padding:12px; grid-column: 1 / -1; text-align:center;">Hata olutu.</div>';
+        }
+        if (appsContainer) {
+          const noAppsMsg = currentDictionary.clean_no_apps_found || 'Desteklenen tarayc uygulamas bulunamad.';
+          appsContainer.innerHTML = `<div style="color:var(--text-muted); font-size:14px; padding:12px; grid-column: 1 / -1; text-align:center;">${noAppsMsg}</div>`;
+        }
         junkSizesData = {};
-        updateTotalSelectedSize();
+        updateAllCleanSizes();
       }
     }
   }
@@ -630,8 +954,14 @@ document.addEventListener('DOMContentLoaded', () => {
       'sec-tweak-location': 'tweak-location',
       'sec-tweak-activity': 'tweak-activity',
       'sec-tweak-ndu': 'tweak-disable-ndu',
+      'sec-tweak-copilot': 'tweak-copilot-recall',
+      'sec-tweak-typing': 'tweak-typing-telemetry',
+      'sec-tweak-adv-id': 'tweak-advertising-id',
+      'sec-tweak-wersvc': 'tweak-error-reporting',
       'perf-tweak-ultimate-power': 'tweak-ultimate-power',
-      'perf-tweak-hibernate': 'tweak-hibernate'
+      'perf-tweak-hibernate': 'tweak-hibernate',
+      'perf-tweak-hags': 'tweak-hags',
+      'perf-tweak-trim': 'tweak-trim'
     };
 
     const tweakIds = Object.values(tweaks);
@@ -676,6 +1006,124 @@ document.addEventListener('DOMContentLoaded', () => {
   syncPrivacyTweaks();
   syncAdvancedTweaks();
 
+  // --- Auto RAM Manager Logic ---
+  const btnAutoRamSettings = document.getElementById('btn-auto-ram-settings');
+  if (btnAutoRamSettings) {
+    btnAutoRamSettings.addEventListener('click', () => openSub(subViewAutoRam));
+  }
+  const btnBackAutoRam = document.getElementById('btn-back-auto-ram');
+  if (btnBackAutoRam) {
+    btnBackAutoRam.addEventListener('click', () => closeSub(subViewAutoRam));
+  }
+
+  const chkAutoRamPercent = document.getElementById('auto-ram-percent-chk');
+  const valAutoRamPercent = document.getElementById('auto-ram-percent-val');
+  const chkAutoRamTimer = document.getElementById('auto-ram-timer-chk');
+  const valAutoRamTimer = document.getElementById('auto-ram-timer-val');
+  const unitAutoRamTimer = document.getElementById('auto-ram-timer-unit');
+  const chkAutoRamNotify = document.getElementById('auto-ram-notify-chk');
+
+  let autoRamInterval = null;
+  let autoRamTimerInterval = null;
+  let isCleaningRam = false;
+
+  function loadAutoRamSettings() {
+    if (chkAutoRamPercent) chkAutoRamPercent.checked = localStorage.getItem('autoRamPercentEnabled') === 'true';
+    if (valAutoRamPercent) valAutoRamPercent.value = localStorage.getItem('autoRamPercentValue') || '85';
+    
+    if (chkAutoRamTimer) chkAutoRamTimer.checked = localStorage.getItem('autoRamTimerEnabled') === 'true';
+    if (valAutoRamTimer) valAutoRamTimer.value = localStorage.getItem('autoRamTimerValue') || '30';
+    if (unitAutoRamTimer) unitAutoRamTimer.value = localStorage.getItem('autoRamTimerUnit') || 'min';
+
+    if (chkAutoRamNotify) chkAutoRamNotify.checked = localStorage.getItem('autoRamNotifyEnabled') === 'true';
+  }
+
+  function saveAutoRamSettings() {
+    if (chkAutoRamPercent) localStorage.setItem('autoRamPercentEnabled', chkAutoRamPercent.checked);
+    if (valAutoRamPercent) localStorage.setItem('autoRamPercentValue', valAutoRamPercent.value);
+    
+    if (chkAutoRamTimer) localStorage.setItem('autoRamTimerEnabled', chkAutoRamTimer.checked);
+    if (valAutoRamTimer) localStorage.setItem('autoRamTimerValue', valAutoRamTimer.value);
+    if (unitAutoRamTimer) localStorage.setItem('autoRamTimerUnit', unitAutoRamTimer.value);
+
+    if (chkAutoRamNotify) localStorage.setItem('autoRamNotifyEnabled', chkAutoRamNotify.checked);
+    
+    startAutoRamWatchdog();
+  }
+
+  [chkAutoRamPercent, valAutoRamPercent, chkAutoRamTimer, valAutoRamTimer, unitAutoRamTimer, chkAutoRamNotify].forEach(el => {
+    if (el) el.addEventListener('change', saveAutoRamSettings);
+  });
+
+  async function performSilentRamClean(triggerReason) {
+    if (isCleaningRam || !window.electronAPI) return;
+    isCleaningRam = true;
+    try {
+      const res = await window.electronAPI.freeRam();
+      if (res && res.success) {
+        const notifyEnabled = localStorage.getItem('autoRamNotifyEnabled') === 'true';
+        if (notifyEnabled && window.electronAPI.showNotification) {
+          const freedMB = parseFloat(res.freedMB) || 0;
+          const freedGB = (freedMB / 1024).toFixed(1);
+          const freedText = freedMB >= 1024 ? `${freedGB} GB (${Math.round(freedMB)} MB)` : `${Math.round(freedMB)} MB`;
+
+          const title = 'Ü Toolbox - Otomatik RAM Temizliği';
+          const body = `Bellek başarıyla boşaltıldı: ${freedText} alan açıldı.\n[Neden: ${triggerReason || 'Otomatik Koşul'}]`;
+
+          window.electronAPI.showNotification(title, body);
+        }
+      }
+    } catch (e) {
+      console.error("Auto RAM clean error", e);
+    }
+    isCleaningRam = false;
+  }
+
+  function startAutoRamWatchdog() {
+    if (autoRamInterval) clearInterval(autoRamInterval);
+    if (autoRamTimerInterval) clearInterval(autoRamTimerInterval);
+
+    const percentEnabled = localStorage.getItem('autoRamPercentEnabled') === 'true';
+    const percentValue = parseInt(localStorage.getItem('autoRamPercentValue')) || 85;
+
+    const timerEnabled = localStorage.getItem('autoRamTimerEnabled') === 'true';
+    const timerValue = parseInt(localStorage.getItem('autoRamTimerValue')) || 30;
+    const timerUnit = localStorage.getItem('autoRamTimerUnit') || 'min';
+
+    if (percentEnabled && window.electronAPI) {
+      // Check every 30 seconds
+      autoRamInterval = setInterval(async () => {
+        if (isCleaningRam) return;
+        try {
+          const stats = await window.electronAPI.getUsageStats();
+          if (stats && stats.ramUsage) {
+            const currentPct = parseInt(stats.ramUsage, 10) || 0;
+            if (currentPct >= percentValue) {
+              performSilentRamClean(`RAM kullanımı %${currentPct} (Eşik: %${percentValue})`);
+            }
+          }
+        } catch (e) {
+          console.error('Auto RAM watchdog error:', e);
+        }
+      }, 30000);
+    }
+
+    if (timerEnabled && window.electronAPI) {
+      let multiplier = 60000; // minutes to ms
+      if (timerUnit === 'hour') multiplier = 3600000; // hours to ms
+      const delayMs = timerValue * multiplier;
+      
+      autoRamTimerInterval = setInterval(() => {
+        const unitLabel = timerUnit === 'hour' ? 'Saat' : 'Dakika';
+        performSilentRamClean(`Döngü Zamanlayıcısı: Her ${timerValue} ${unitLabel}`);
+      }, delayMs);
+    }
+  }
+
+  loadAutoRamSettings();
+  startAutoRamWatchdog();
+
+
   document.getElementById('btn-free-ram').addEventListener('click', async () => {
     openSub(subViewRam);
     document.getElementById('ram-page-options').classList.remove('hidden');
@@ -686,6 +1134,30 @@ document.addEventListener('DOMContentLoaded', () => {
       refreshStats(); // Trigger immediate update for the new gauge
     }
   });
+
+  const btnRunTrim = document.getElementById('btn-run-trim');
+  if (btnRunTrim) {
+    btnRunTrim.addEventListener('click', async () => {
+      if (!window.electronAPI || !window.electronAPI.optimizeTrim) return;
+      const originalText = btnRunTrim.innerHTML;
+      btnRunTrim.disabled = true;
+      btnRunTrim.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${(currentDictionary && currentDictionary['perf_trim_running']) || 'Trim Yapılıyor...'}`;
+      try {
+        const res = await window.electronAPI.optimizeTrim();
+        if (res && res.success) {
+          const successTpl = (currentDictionary && currentDictionary['perf_trim_success']) || 'SSD hücre optimizasyonu (TRIM) başarıyla tamamlandı: {drives}.';
+          showToast(successTpl.replace('{drives}', res.drives || 'C:'), 'success');
+        } else {
+          showToast((res && res.error) ? res.error : 'TRIM optimizasyonu sırasında bir hata oluştu.', 'error');
+        }
+      } catch (err) {
+        showToast('Hata: ' + (err.message || err), 'error');
+      } finally {
+        btnRunTrim.disabled = false;
+        btnRunTrim.innerHTML = originalText;
+      }
+    });
+  }
 
   document.getElementById('btn-start-ram-clean').addEventListener('click', async () => {
     document.getElementById('ram-page-options').classList.add('hidden');
@@ -704,12 +1176,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // Helper for smart memory formatting
       const formatMemorySize = (mb) => {
-          const uGB = 'GB';
-          const uMB = 'MB';
+        const uGB = 'GB';
+        const uMB = 'MB';
         if (mb >= 1024) {
-          const gb = Math.floor(mb / 1024);
-          const remainingMb = Math.round(mb % 1024);
-          return `${gb} ${uGB} ${remainingMb} ${uMB}`;
+          const gb = (mb / 1024).toFixed(1);
+          return `${gb} ${uGB} (${Math.round(mb)} ${uMB})`;
         }
         return `${Math.round(mb)} ${uMB}`;
       };
@@ -967,6 +1438,8 @@ document.addEventListener('DOMContentLoaded', () => {
     tabAbs.classList.remove('active'); tabAbs.style.borderBottomColor = 'transparent'; tabAbs.style.color = 'var(--text-muted)';
     tabSmart.classList.remove('active'); tabSmart.style.borderBottomColor = 'transparent'; tabSmart.style.color = 'var(--text-muted)';
     paneRel.classList.remove('hidden'); paneAbs.classList.add('hidden'); paneSmart.classList.add('hidden');
+    const btnSpan = document.querySelector('#btn-set-shutdown span');
+    if (btnSpan) btnSpan.textContent = window.appTranslations?.btn_shut_s || 'Zamanlamay Balat';
   });
 
   tabAbs.addEventListener('click', () => {
@@ -974,6 +1447,8 @@ document.addEventListener('DOMContentLoaded', () => {
     tabRel.classList.remove('active'); tabRel.style.borderBottomColor = 'transparent'; tabRel.style.color = 'var(--text-muted)';
     tabSmart.classList.remove('active'); tabSmart.style.borderBottomColor = 'transparent'; tabSmart.style.color = 'var(--text-muted)';
     paneAbs.classList.remove('hidden'); paneRel.classList.add('hidden'); paneSmart.classList.add('hidden');
+    const btnSpan = document.querySelector('#btn-set-shutdown span');
+    if (btnSpan) btnSpan.textContent = window.appTranslations?.btn_shut_s || 'Zamanlamay Balat';
   });
 
   tabSmart.addEventListener('click', () => {
@@ -981,6 +1456,8 @@ document.addEventListener('DOMContentLoaded', () => {
     tabRel.classList.remove('active'); tabRel.style.borderBottomColor = 'transparent'; tabRel.style.color = 'var(--text-muted)';
     tabAbs.classList.remove('active'); tabAbs.style.borderBottomColor = 'transparent'; tabAbs.style.color = 'var(--text-muted)';
     paneSmart.classList.remove('hidden'); paneRel.classList.add('hidden'); paneAbs.classList.add('hidden');
+    const btnSpan = document.querySelector('#btn-set-shutdown span');
+    if (btnSpan) btnSpan.textContent = window.appTranslations?.btn_shut_smart || 'Akll Kapatmay Balat';
   });
 
   async function checkShutdownState() {
@@ -1010,7 +1487,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ${currentDictionary.shut_smart_active_desc || 'İndirme hızınız belirlenen şartların altına düştüğünde bilgisayarınız otomatik olarak kapatılacaktır.'}
           </div>
           <div style="background: rgba(46, 213, 115, 0.1); border: 1px solid rgba(46, 213, 115, 0.2); padding: 10px 20px; border-radius: 100px; font-size: 14px; font-weight: 600; color: #2ed573; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 15px rgba(46, 213, 115, 0.1);">
-            <i class="fa-solid fa-bolt" style="animation: pulseOpacity 2s infinite;"></i>
+            <i class="fa-solid fa-bolt" style=""></i>
             ${currentDictionary.shut_smart_active_title || 'Akıllı İndirme Bekçisi Çalışıyor'}
           </div>
         `;
@@ -1064,7 +1541,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div style="color: var(--text-muted); font-size: 15px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; font-weight: 500;">
             <i class="fa-regular fa-calendar" style="opacity: 0.7;"></i> ${dayText} ${timeStr}
           </div>
-          <div style="font-size: 40px; white-space: nowrap; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -1px; background: linear-gradient(180deg, #ffffff 0%, #a0a5b1 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 4px 10px rgba(0,0,0,0.4)); line-height: 1;">
+          <div class="shut-countdown-text">
             ${countdownStr}
           </div>
         `;
@@ -1173,7 +1650,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const isHidden = restoreHelpContent.classList.contains('hidden');
       if (isHidden) {
         restoreHelpContent.classList.remove('hidden');
-        restoreHelpIcon.innerText = '▲';
+        restoreHelpIcon.innerText = '▼';
       } else {
         restoreHelpContent.classList.add('hidden');
         restoreHelpIcon.innerText = '▼';
@@ -1415,19 +1892,32 @@ document.addEventListener('DOMContentLoaded', () => {
         const layout = layouts[key];
         const dateStr = new Date(layout.createdAt).toLocaleString();
         const div = document.createElement('div');
-        div.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:16px; background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.05); border-radius:12px;';
-            let subtitleInfo = `${layout.icons.length} simge`;
-            if (layout.monitorInfo) {
-              const monitorLabel = (typeof currentDictionary !== 'undefined' && currentDictionary['dl_monitors']) ? currentDictionary['dl_monitors'] : 'Monitör';
-              subtitleInfo += ` | ${layout.monitorInfo.count} ${monitorLabel} (${layout.monitorInfo.resolutions.join(', ')})`;
-            }
-            
-            div.innerHTML = `
-              <div>
-                <div style="font-weight:600; font-size:16px; margin-bottom:4px;">${key}</div>
-                <div style="font-size:12px; color:var(--text-muted);">${subtitleInfo} | ${dateStr}</div>
-              </div>
-          <div style="display:flex; gap:8px;">
+        div.className = 'dl-item-card';
+
+        const iconsLabel = (typeof currentDictionary !== 'undefined' && currentDictionary['dl_icons']) ? currentDictionary['dl_icons'] : 'simge';
+        const iconCount = layout.icons ? layout.icons.length : 0;
+        const iconBadge = `<span class="dl-badge"><i class="fa-solid fa-shapes" style="color:#00d2d3;"></i> <span>${iconCount} ${iconsLabel}</span></span>`;
+
+        let monitorBadge = '';
+        if (layout.monitorInfo) {
+          const monitorLabel = (typeof currentDictionary !== 'undefined' && currentDictionary['dl_monitors']) ? currentDictionary['dl_monitors'] : 'Monitör';
+          const resolutions = Array.isArray(layout.monitorInfo.resolutions) ? layout.monitorInfo.resolutions.join(', ') : '';
+          const resText = resolutions ? ` (${resolutions})` : '';
+          monitorBadge = `<span class="dl-badge"><i class="fa-solid fa-desktop" style="color:#a208ff;"></i> <span>${layout.monitorInfo.count} ${monitorLabel}${resText}</span></span>`;
+        }
+
+        const dateBadge = `<span class="dl-badge"><i class="fa-regular fa-clock" style="color:#ff9f43;"></i> <span>${dateStr}</span></span>`;
+
+        div.innerHTML = `
+          <div style="flex: 1; min-width: 0; margin-right: 16px;">
+            <div style="font-weight: 600; font-size: 16px; margin-bottom: 6px;">${key}</div>
+            <div class="dl-badges-container">
+              ${iconBadge}
+              ${monitorBadge}
+              ${dateBadge}
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-shrink: 0;">
             <button class="btn btn-primary btn-restore-layout" data-name="${key}" style="padding:8px 16px; font-size:13px; background:var(--primary); border:none;" data-i18n="dl_restore_btn">Yükle</button>
             <button class="btn btn-danger btn-delete-layout" data-name="${key}" style="padding:8px 16px; font-size:13px;" data-i18n="dl_delete_btn">Sil</button>
           </div>
@@ -1552,7 +2042,7 @@ document.addEventListener('DOMContentLoaded', () => {
       el.style.padding = '12px 16px';
       el.style.borderRadius = '8px';
       el.style.cursor = 'pointer';
-      el.style.transition = 'all 0.2s';
+      el.style.transition = 'none';
       
       if (fcCurrentFolder === folder.path) {
         el.style.background = 'rgba(0,136,255,0.1)';
@@ -1823,8 +2313,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     btnClearFcHistory.addEventListener('click', () => {
+      const history = JSON.parse(localStorage.getItem('fcHistory') || '[]');
+      if (history.length === 0) return;
       localStorage.removeItem('fcHistory');
       renderFcHistory();
+      showToast('msg_history_cleared', 'success');
     });
   }
 
@@ -1834,10 +2327,13 @@ document.addEventListener('DOMContentLoaded', () => {
     fcHistoryList.innerHTML = '';
     
     if (history.length === 0) {
+      if (btnClearFcHistory) btnClearFcHistory.disabled = true;
       const emptyText = (typeof currentDictionary !== 'undefined' && currentDictionary['fc_history_empty']) ? currentDictionary['fc_history_empty'] : 'Henüz klasör sıkıştırmadınız. Geçmiş tertemiz!';
       fcHistoryList.innerHTML = `<div style="text-align:center; color:var(--text-muted); margin-top:40px;"><i class="fa-solid fa-folder-open" style="font-size:48px; margin-bottom:16px; opacity:0.5;"></i><p>${emptyText}</p></div>`;
       return;
     }
+    
+    if (btnClearFcHistory) btnClearFcHistory.disabled = false;
     
     // Reverse to show newest first
     [...history].reverse().forEach(item => {
@@ -2006,7 +2502,7 @@ document.addEventListener('DOMContentLoaded', () => {
           <div>
             <div style="font-weight:600; font-size:15px; color:var(--text-main); margin-bottom:6px;">${task.taskName.replace(/^UToolbox_/, '')}</div>
             <div style="font-size:13px; color:var(--text-muted); margin-bottom:4px;">
-              <span style="color:var(--primary); font-weight:500;" data-i18n="ts_next_run">${getT('ts_next_run', 'Sonraki Çalışma:')}</span> ${task.nextRunTime} 
+              <span style="color:var(--primary); font-weight:500;" data-i18n="ts_next_run">${getT('ts_next_run', 'Sonraki Çalışma:')}</span> ${task.nextRunTime}
               <span style="margin: 0 6px;">|</span> 
               <span style="color:#00f2fe; font-weight:500;" data-i18n="ts_status">${getT('ts_status', 'Durum:')}</span> ${displayStatus}
               ${displayTrigger ? `<span style="margin: 0 6px;">|</span> <span style="color:#00f2fe; font-weight:500;" data-i18n="ts_trigger_label">${getT('ts_trigger_label', 'Tetikleyici:')}</span> ${displayTrigger}` : ''}
@@ -2026,309 +2522,425 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // --- Quick App Installer (Winget) ---
-const btnOpenQuickInstall = document.getElementById('btn-open-quick-install');
-const btnBackQuickInstall = document.getElementById('btn-back-quick-install');
-const subviewQuickInstall = document.getElementById('subview-quick-install');
+  const btnOpenQuickInstall = document.getElementById('btn-open-quick-install');
+  const btnBackQuickInstall = document.getElementById('btn-back-quick-install');
+  const subviewQuickInstall = document.getElementById('subview-quick-install');
+  const btnQuickInstallStart = document.getElementById('btn-quick-install-start');
+  const qiProgressContainer = document.getElementById('qi-progress-container');
+  const qiProgressLog = document.getElementById('qi-progress-log');
 
-const curatedApps = [
-  { id: 'Google.Chrome', name: 'Google Chrome', category: 'cat_browsers' },
-  { id: 'Mozilla.Firefox', name: 'Mozilla Firefox', category: 'cat_browsers' },
-  { id: 'Brave.Brave', name: 'Brave', category: 'cat_browsers' },
-  { id: 'Opera.Opera', name: 'Opera', category: 'cat_browsers' },
-  { id: 'VivaldiTechnologies.Vivaldi', name: 'Vivaldi', category: 'cat_browsers' },
-  
-  { id: 'Discord.Discord', name: 'Discord', category: 'cat_social' },
-  { id: 'Zoom.Zoom', name: 'Zoom', category: 'cat_social' },
-  { id: 'SlackTechnologies.Slack', name: 'Slack', category: 'cat_social' },
-  { id: 'Microsoft.Teams', name: 'Microsoft Teams', category: 'cat_social' },
-  { id: 'Telegram.TelegramDesktop', name: 'Telegram', category: 'cat_social' },
-  { id: 'WhatsApp.WhatsApp', name: 'WhatsApp', category: 'cat_social' },
-  { id: 'Mozilla.Thunderbird', name: 'Thunderbird', category: 'cat_social' },
+  const curatedApps = [
+    { id: 'Google.Chrome', name: 'Google Chrome', category: 'cat_browsers', match: ['Google.Chrome', 'Google Chrome'] },
+    { id: 'Mozilla.Firefox', name: 'Mozilla Firefox', category: 'cat_browsers', match: ['Mozilla.Firefox', 'Mozilla Firefox'] },
+    { id: 'Brave.Brave', name: 'Brave', category: 'cat_browsers', match: ['Brave.Brave', 'Brave-Browser', 'BraveSoftware'] },
+    { id: 'Opera.Opera', name: 'Opera', category: 'cat_browsers', match: ['Opera.Opera', 'Opera Stable', 'Opera GX'] },
+    { id: 'VivaldiTechnologies.Vivaldi', name: 'Vivaldi', category: 'cat_browsers', match: ['VivaldiTechnologies.Vivaldi', 'Vivaldi'] },
+    
+    { id: 'Discord.Discord', name: 'Discord', category: 'cat_social', match: ['Discord.Discord', 'Discord'] },
+    { id: 'Zoom.Zoom', name: 'Zoom', category: 'cat_social', match: ['Zoom.Zoom', 'Zoom Workplace', 'Zoom Cloud Meetings'] },
+    { id: 'SlackTechnologies.Slack', name: 'Slack', category: 'cat_social', match: ['SlackTechnologies.Slack', 'Slack'] },
+    { id: 'Microsoft.Teams', name: 'Microsoft Teams', category: 'cat_social', match: ['Microsoft.Teams', 'Microsoft Teams', 'MSTeams'] },
+    { id: 'Telegram.TelegramDesktop', name: 'Telegram', category: 'cat_social', match: ['Telegram.TelegramDesktop', 'Telegram Desktop'] },
+    { id: 'WhatsApp.WhatsApp', name: 'WhatsApp', category: 'cat_social', match: ['WhatsApp.WhatsApp', 'WhatsAppDesktop', 'WhatsApp'] },
+    { id: 'Mozilla.Thunderbird', name: 'Thunderbird', category: 'cat_social', match: ['Mozilla.Thunderbird', 'Mozilla Thunderbird', 'Thunderbird'] },
 
-  { id: 'Valve.Steam', name: 'Steam', category: 'cat_games' },
-  { id: 'EpicGames.EpicGamesLauncher', name: 'Epic Games', category: 'cat_games' },
-  { id: 'GOG.Galaxy', name: 'GOG Galaxy', category: 'cat_games' },
-  { id: 'ElectronicArts.EADesktop', name: 'EA app', category: 'cat_games' },
-  { id: 'Ubisoft.Connect', name: 'Ubisoft Connect', category: 'cat_games' },
-  { id: 'Blizzard.BattleNet', name: 'Battle.net', category: 'cat_games' },
+    { id: 'Valve.Steam', name: 'Steam', category: 'cat_games', match: ['Valve.Steam', 'Steam'] },
+    { id: 'EpicGames.EpicGamesLauncher', name: 'Epic Games', category: 'cat_games', match: ['EpicGames.EpicGamesLauncher', 'Epic Games Launcher'] },
+    { id: 'GOG.Galaxy', name: 'GOG Galaxy', category: 'cat_games', match: ['GOG.Galaxy', 'GOG GALAXY'] },
+    { id: 'ElectronicArts.EADesktop', name: 'EA app', category: 'cat_games', match: ['ElectronicArts.EADesktop', 'EA app', 'EA Desktop'] },
+    { id: 'Ubisoft.Connect', name: 'Ubisoft Connect', category: 'cat_games', match: ['Ubisoft.Connect', 'Ubisoft Connect'] },
+    { id: 'Blizzard.BattleNet', name: 'Battle.net', category: 'cat_games', match: ['Blizzard.BattleNet', 'Battle.net'] },
 
-  { id: 'Spotify.Spotify', name: 'Spotify', category: 'cat_media' },
-  { id: 'VideoLAN.VLC', name: 'VLC Media Player', category: 'cat_media' },
-  { id: 'CodecGuide.K-LiteCodecPack.Standard', name: 'K-Lite Codec Pack', category: 'cat_media' },
-  { id: 'OBSProject.OBSStudio', name: 'OBS Studio', category: 'cat_media' },
-  { id: 'ShareX.ShareX', name: 'ShareX', category: 'cat_media' },
-  { id: 'GIMP.GIMP', name: 'GIMP', category: 'cat_media' },
-  { id: 'dotPDN.PaintDotNet', name: 'Paint.NET', category: 'cat_media' },
-  { id: 'Audacity.Audacity', name: 'Audacity', category: 'cat_media' },
-  { id: 'Figma.Figma', name: 'Figma', category: 'cat_media' },
-  { id: 'BlenderFoundation.Blender', name: 'Blender', category: 'cat_media' },
+    { id: 'Spotify.Spotify', name: 'Spotify', category: 'cat_media', match: ['Spotify.Spotify', 'Spotify'] },
+    { id: 'VideoLAN.VLC', name: 'VLC Media Player', category: 'cat_media', match: ['VideoLAN.VLC', 'VLC media player'] },
+    { id: 'CodecGuide.K-LiteCodecPack.Standard', name: 'K-Lite Codec Pack', category: 'cat_media', match: ['CodecGuide.K-LiteCodecPack', 'K-Lite Codec Pack'] },
+    { id: 'OBSProject.OBSStudio', name: 'OBS Studio', category: 'cat_media', match: ['OBSProject.OBSStudio', 'OBS Studio'] },
+    { id: 'ShareX.ShareX', name: 'ShareX', category: 'cat_media', match: ['ShareX.ShareX', 'ShareX'] },
+    { id: 'GIMP.GIMP', name: 'GIMP', category: 'cat_media', match: ['GIMP.GIMP', 'GIMP 2'] },
+    { id: 'dotPDN.PaintDotNet', name: 'Paint.NET', category: 'cat_media', match: ['dotPDN.PaintDotNet', 'paint.net'] },
+    { id: 'Audacity.Audacity', name: 'Audacity', category: 'cat_media', match: ['Audacity.Audacity', 'Audacity'] },
+    { id: 'Figma.Figma', name: 'Figma', category: 'cat_media', match: ['Figma.Figma', 'Figma'] },
+    { id: 'BlenderFoundation.Blender', name: 'Blender', category: 'cat_media', match: ['BlenderFoundation.Blender', 'Blender'] },
 
-  { id: 'voidtools.Everything', name: 'Everything', category: 'cat_tools' },
-  { id: '7zip.7zip', name: '7-Zip', category: 'cat_tools' },
-  { id: 'RARLab.WinRAR', name: 'WinRAR', category: 'cat_tools' },
-  { id: 'GeekUninstaller.GeekUninstaller', name: 'Geek Uninstaller', category: 'cat_tools' },
-  { id: 'Microsoft.PowerToys', name: 'PowerToys', category: 'cat_tools' },
-  { id: 'Rufus.Rufus', name: 'Rufus', category: 'cat_tools' },
-  { id: 'AnyDeskSoftwareGmbH.AnyDesk', name: 'AnyDesk', category: 'cat_tools' },
-  { id: 'TeamViewer.TeamViewer', name: 'TeamViewer', category: 'cat_tools' },
-  { id: 'qBittorrent.qBittorrent', name: 'qBittorrent', category: 'cat_tools' },
+    { id: 'voidtools.Everything', name: 'Everything', category: 'cat_tools', match: ['voidtools.Everything', 'Everything'] },
+    { id: '7zip.7zip', name: '7-Zip', category: 'cat_tools', match: ['7zip.7zip', '7-Zip'] },
+    { id: 'RARLab.WinRAR', name: 'WinRAR', category: 'cat_tools', match: ['RARLab.WinRAR', 'WinRAR'] },
+    { id: 'GeekUninstaller.GeekUninstaller', name: 'Geek Uninstaller', category: 'cat_tools', match: ['GeekUninstaller.GeekUninstaller', 'Geek Uninstaller'] },
+    { id: 'Microsoft.PowerToys', name: 'PowerToys', category: 'cat_tools', match: ['Microsoft.PowerToys', 'PowerToys'] },
+    { id: 'Rufus.Rufus', name: 'Rufus', category: 'cat_tools', match: ['Rufus.Rufus', 'Rufus'] },
+    { id: 'AnyDeskSoftwareGmbH.AnyDesk', name: 'AnyDesk', category: 'cat_tools', match: ['AnyDeskSoftwareGmbH.AnyDesk', 'AnyDesk'] },
+    { id: 'TeamViewer.TeamViewer', name: 'TeamViewer', category: 'cat_tools', match: ['TeamViewer.TeamViewer', 'TeamViewer'] },
+    { id: 'qBittorrent.qBittorrent', name: 'qBittorrent', category: 'cat_tools', match: ['qBittorrent.qBittorrent', 'qBittorrent'] },
 
-  { id: 'Notepad++.Notepad++', name: 'Notepad++', category: 'cat_dev' },
-  { id: 'Microsoft.VisualStudioCode', name: 'VS Code', category: 'cat_dev' },
-  { id: 'Git.Git', name: 'Git', category: 'cat_dev' },
-  { id: 'GitHub.GitHubDesktop', name: 'GitHub Desktop', category: 'cat_dev' },
-  { id: 'Termius.Termius', name: 'Termius', category: 'cat_dev' },
-  { id: 'Docker.DockerDesktop', name: 'Docker Desktop', category: 'cat_dev' },
-  { id: 'OpenJS.NodeJS', name: 'Node.js', category: 'cat_dev' },
-  { id: 'Python.Python.3.12', name: 'Python 3.12', category: 'cat_dev' },
+    { id: 'Notepad++.Notepad++', name: 'Notepad++', category: 'cat_dev', match: ['Notepad++.Notepad++', 'Notepad++'] },
+    { id: 'Microsoft.VisualStudioCode', name: 'VS Code', category: 'cat_dev', match: ['Microsoft.VisualStudioCode', 'Visual Studio Code'] },
+    { id: 'Git.Git', name: 'Git', category: 'cat_dev', match: ['Git.Git', 'Git'] },
+    { id: 'GitHub.GitHubDesktop', name: 'GitHub Desktop', category: 'cat_dev', match: ['GitHub.GitHubDesktop', 'GitHub Desktop'] },
+    { id: 'Termius.Termius', name: 'Termius', category: 'cat_dev', match: ['Termius.Termius', 'Termius'] },
+    { id: 'Docker.DockerDesktop', name: 'Docker Desktop', category: 'cat_dev', match: ['Docker.DockerDesktop', 'Docker Desktop'] },
+    { id: 'OpenJS.NodeJS', name: 'Node.js', category: 'cat_dev', match: ['OpenJS.NodeJS', 'Node.js'] },
+    { id: 'Python.Python.3.12', name: 'Python 3.12', category: 'cat_dev', match: ['Python.Python.3', 'Python 3.'] },
 
-  { id: 'Notion.Notion', name: 'Notion', category: 'cat_cloud' },
-  { id: 'Obsidian.Obsidian', name: 'Obsidian', category: 'cat_cloud' },
-  { id: 'Google.GoogleDrive', name: 'Google Drive', category: 'cat_cloud' },
-  { id: 'Dropbox.Dropbox', name: 'Dropbox', category: 'cat_cloud' },
-  { id: 'TheDocumentFoundation.LibreOffice', name: 'LibreOffice', category: 'cat_cloud' },
+    { id: 'Notion.Notion', name: 'Notion', category: 'cat_cloud', match: ['Notion.Notion', 'Notion'] },
+    { id: 'Obsidian.Obsidian', name: 'Obsidian', category: 'cat_cloud', match: ['Obsidian.Obsidian', 'Obsidian'] },
+    { id: 'Google.GoogleDrive', name: 'Google Drive', category: 'cat_cloud', match: ['Google.GoogleDrive', 'Google Drive'] },
+    { id: 'Dropbox.Dropbox', name: 'Dropbox', category: 'cat_cloud', match: ['Dropbox.Dropbox', 'Dropbox'] },
+    { id: 'TheDocumentFoundation.LibreOffice', name: 'LibreOffice', category: 'cat_cloud', match: ['TheDocumentFoundation.LibreOffice', 'LibreOffice'] },
 
-  { id: 'Bitwarden.Bitwarden', name: 'Bitwarden', category: 'cat_security' },
-  { id: 'Malwarebytes.Malwarebytes', name: 'Malwarebytes', category: 'cat_security' },
-  { id: 'ProtonTechnologies.ProtonVPN', name: 'Proton VPN', category: 'cat_security' },
-  { id: 'Cloudflare.Warp', name: 'Cloudflare WARP', category: 'cat_security' }
-];
+    { id: 'Bitwarden.Bitwarden', name: 'Bitwarden', category: 'cat_security', match: ['Bitwarden.Bitwarden', 'Bitwarden'] },
+    { id: 'Malwarebytes.Malwarebytes', name: 'Malwarebytes', category: 'cat_security', match: ['Malwarebytes.Malwarebytes', 'Malwarebytes'] },
+    { id: 'ProtonTechnologies.ProtonVPN', name: 'Proton VPN', category: 'cat_security', match: ['ProtonTechnologies.ProtonVPN', 'Proton VPN', 'ProtonVPN'] },
+    { id: 'Cloudflare.Warp', name: 'Cloudflare WARP', category: 'cat_security', match: ['Cloudflare.Warp', 'Cloudflare WARP'] }
+  ];
 
-function loadQuickInstallApps() {
-  const container = document.getElementById('qi-apps-grid');
-  if (!container) return;
-  
-  const grouped = {};
-  curatedApps.forEach(app => {
-    if (!grouped[app.category]) grouped[app.category] = [];
-    grouped[app.category].push(app);
-  });
+  let installedAppIds = new Set();
 
-  let html = '';
-  for (const [category, apps] of Object.entries(grouped)) {
-    html += `<div style="grid-column: 1 / -1; margin-top:16px; margin-bottom:6px; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:4px;">
-               <h3 style="font-size:15px; color:var(--primary); margin:0; text-transform:uppercase; letter-spacing:0.5px;" data-i18n="${category}">${window.appTranslations ? window.appTranslations[category] || category : category}</h3>
-             </div>`;
-    apps.forEach(app => {
-      html += `
-        <div style="background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.05); border-radius:6px; padding:10px 14px; display:flex; align-items:center; gap:12px; transition: 0.2s;" onmouseover="this.style.background='rgba(255,255,255,0.06)'" onmouseout="this.style.background='rgba(255,255,255,0.02)'">
-          <input type="checkbox" class="qi-checkbox" value="${app.id}" id="chk-${app.id}" style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer; flex-shrink:0;">
-          <label for="chk-${app.id}" style="display:flex; align-items:center; gap:10px; cursor:pointer; width:100%;">
-            <div>
-              <div style="font-weight:600; font-size:14px; color:var(--text-main);">${app.name}</div>
+  function updateQuickInstallButtonState() {
+    const activeCheckboxes = document.querySelectorAll('.qi-checkbox:checked:not(:disabled)');
+    if (btnQuickInstallStart) {
+      btnQuickInstallStart.disabled = (activeCheckboxes.length === 0);
+    }
+  }
+
+  function renderQuickInstallGrid() {
+    const container = document.getElementById('qi-apps-grid');
+    if (!container) return;
+
+    const grouped = {};
+    curatedApps.forEach(app => {
+      if (!grouped[app.category]) grouped[app.category] = [];
+      grouped[app.category].push(app);
+    });
+
+    const installedText = currentDictionary.qi_installed || 'Yüklü';
+    const alreadyInstalledTip = currentDictionary.qi_already_installed_tip || 'Bu program sisteminizde zaten yüklü';
+
+    let html = '';
+    for (const [category, apps] of Object.entries(grouped)) {
+      const catTitle = currentDictionary[category] || category;
+      html += `<div class="qi-category-header" style="grid-column: 1 / -1; margin-top:16px; margin-bottom:6px; border-bottom:1px solid var(--panel-border); padding-bottom:4px;">
+                 <h3 style="font-size:15px; color:var(--primary); margin:0; text-transform:uppercase; letter-spacing:0.5px;" data-i18n="${category}">${catTitle}</h3>
+               </div>`;
+      apps.forEach(app => {
+        const isInstalled = installedAppIds.has(app.id);
+        if (isInstalled) {
+          html += `
+            <div class="qi-card qi-card-installed" id="card-${app.id.replace(/\./g, '-')}" title="${alreadyInstalledTip}">
+              <div style="display:flex; align-items:center; gap:10px; width:100%;">
+                <input type="checkbox" class="qi-checkbox" value="${app.id}" id="chk-${app.id}" disabled style="width:16px; height:16px; cursor:not-allowed; opacity:0.4; flex-shrink:0;">
+                <label style="cursor:default; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex-grow:1;">
+                  <span style="font-weight:600; font-size:14px; color:var(--text-muted);">${app.name}</span>
+                </label>
+                <span class="badge-installed"><i class="fa-solid fa-check"></i> <span>${installedText}</span></span>
+              </div>
             </div>
-          </label>
-        </div>
-      `;
+          `;
+        } else {
+          html += `
+            <div class="qi-card" id="card-${app.id.replace(/\./g, '-')}">
+              <input type="checkbox" class="qi-checkbox" value="${app.id}" id="chk-${app.id}" style="width:16px; height:16px; accent-color:var(--primary); cursor:pointer; flex-shrink:0;">
+              <label for="chk-${app.id}" style="display:flex; align-items:center; gap:10px; cursor:pointer; width:100%; margin:0;">
+                <span style="font-weight:600; font-size:14px; color:var(--text-main);">${app.name}</span>
+              </label>
+            </div>
+          `;
+        }
+      });
+    }
+    container.innerHTML = html;
+
+    container.querySelectorAll('.qi-checkbox:not(:disabled)').forEach(cb => {
+      cb.addEventListener('change', updateQuickInstallButtonState);
+    });
+
+    updateQuickInstallButtonState();
+  }
+
+  async function loadQuickInstallApps() {
+    const scanningBanner = document.getElementById('qi-scanning-banner');
+    const summaryBanner = document.getElementById('qi-installed-summary');
+    const summaryText = document.getElementById('qi-installed-summary-text');
+
+    if (scanningBanner) scanningBanner.classList.remove('hidden');
+    if (summaryBanner) summaryBanner.classList.add('hidden');
+    if (btnQuickInstallStart) btnQuickInstallStart.disabled = true;
+
+    // Render initial grid while scanning
+    renderQuickInstallGrid();
+
+    if (window.electronAPI && window.electronAPI.getInstalledApps) {
+      try {
+        const res = await window.electronAPI.getInstalledApps(curatedApps);
+        if (res && res.success && res.installedIds) {
+          installedAppIds = new Set(res.installedIds);
+        }
+      } catch (e) {
+        console.error('Error fetching installed apps:', e);
+      }
+    }
+
+    if (scanningBanner) scanningBanner.classList.add('hidden');
+
+    if (summaryBanner && summaryText) {
+      const installedCount = installedAppIds.size;
+      const totalCount = curatedApps.length;
+      let statTemplate = currentDictionary.qi_installed_stats || '{installed} / {total} program sisteminizde zaten kurulu';
+      summaryText.innerText = statTemplate.replace('{installed}', installedCount).replace('{total}', totalCount);
+      summaryBanner.classList.remove('hidden');
+    }
+
+    // Re-render grid with installed states
+    renderQuickInstallGrid();
+  }
+
+  if (btnOpenQuickInstall && btnBackQuickInstall && subviewQuickInstall) {
+    btnOpenQuickInstall.addEventListener('click', () => {
+      openSub(subviewQuickInstall);
+      loadQuickInstallApps();
+    });
+    btnBackQuickInstall.addEventListener('click', () => closeSub(subviewQuickInstall));
+  }
+
+  const btnQiProgressClose = document.getElementById('btn-qi-progress-close');
+  if (btnQiProgressClose) {
+    btnQiProgressClose.addEventListener('click', () => {
+      if (qiProgressContainer) qiProgressContainer.style.display = 'none';
     });
   }
-  container.innerHTML = html;
-}
 
-if (btnOpenQuickInstall && btnBackQuickInstall && subviewQuickInstall) {
-  btnOpenQuickInstall.addEventListener('click', () => {
-    openSub(subviewQuickInstall);
-    loadQuickInstallApps();
-  });
-  btnBackQuickInstall.addEventListener('click', () => closeSub(subviewQuickInstall));
-}
-
-const btnQuickInstallStart = document.getElementById('btn-quick-install-start');
-const qiProgressContainer = document.getElementById('qi-progress-container');
-const qiProgressLog = document.getElementById('qi-progress-log');
-
-const btnQiProgressClose = document.getElementById('btn-qi-progress-close');
-if (btnQiProgressClose) {
-  btnQiProgressClose.addEventListener('click', () => {
-    if (qiProgressContainer) qiProgressContainer.style.display = 'none';
-  });
-}
-
-if (btnQuickInstallStart) {
-  btnQuickInstallStart.addEventListener('click', async () => {
-    const checkboxes = document.querySelectorAll('.qi-checkbox:checked');
-    const selectedIds = Array.from(checkboxes).map(cb => cb.value);
-    
-    if (selectedIds.length === 0) {
-      showToast(currentDictionary['msg_no_selection'] || 'Please select at least one item!', 'warning');
-      return;
-    }
-    
-    btnQuickInstallStart.disabled = true;
-    qiProgressContainer.style.display = 'flex';
-    qiProgressLog.innerHTML = `<div style="color:#08a4ff;">Starting installation for ${selectedIds.length} apps...</div>`;
-    
-    await window.electronAPI.quickInstall(selectedIds);
-    
-    btnQuickInstallStart.disabled = false;
-    showToast(currentDictionary['msg_tweak_applied'] || 'Installation process completed!', 'success');
-    
-    // 5 saniye sonra popup'ı otomatik kapat
-    setTimeout(() => {
-      if (qiProgressContainer && qiProgressContainer.style.display !== 'none') {
-        qiProgressContainer.style.display = 'none';
+  if (btnQuickInstallStart) {
+    btnQuickInstallStart.addEventListener('click', async () => {
+      const checkboxes = document.querySelectorAll('.qi-checkbox:checked:not(:disabled)');
+      const selectedIds = Array.from(checkboxes).map(cb => cb.value);
+      
+      if (selectedIds.length === 0) {
+        showToast(currentDictionary['msg_no_selection'] || 'Please select at least one item!', 'warning');
+        return;
       }
-    }, 5000);
-  });
-}
+      
+      btnQuickInstallStart.disabled = true;
+      if (qiProgressContainer) qiProgressContainer.style.display = 'flex';
+      if (qiProgressLog) qiProgressLog.innerHTML = `<div style="color:#08a4ff;">Starting installation for ${selectedIds.length} apps...</div>`;
+      
+      await window.electronAPI.quickInstall(selectedIds);
+      
+      btnQuickInstallStart.disabled = false;
+      showToast(currentDictionary['msg_tweak_applied'] || 'Installation process completed!', 'success');
+      
+      // Reload installed list to refresh UI
+      loadQuickInstallApps();
 
-if (window.electronAPI && window.electronAPI.onQuickInstallProgress) {
-  window.electronAPI.onQuickInstallProgress((data) => {
-    const { status, appId, error, text: outText } = data;
-    let color = '#fff';
-    let text = '';
-    
-    const appName = curatedApps.find(a => a.id === appId)?.name || appId;
-    
-    if (!qiProgressLog) return;
+      // 5 saniye sonra popup'ı otomatik kapat
+      setTimeout(() => {
+        if (qiProgressContainer && qiProgressContainer.style.display !== 'none') {
+          qiProgressContainer.style.display = 'none';
+        }
+      }, 5000);
+    });
+  }
 
-    if (status === 'output') {
-       let outDiv = document.getElementById('qi-out-' + appId.replace(/\./g, '-'));
-       if (!outDiv) {
-         outDiv = document.createElement('div');
-         outDiv.id = 'qi-out-' + appId.replace(/\./g, '-');
-         outDiv.style.color = '#888';
-         outDiv.style.marginLeft = '12px';
-         outDiv.style.fontSize = '12px';
-         qiProgressLog.appendChild(outDiv);
-       }
-       // Process output
-       let lines = outText.split(/[\r\n]+/).map(l => l.trim()).filter(l => l.length > 1 && /[a-zA-Z0-9]/.test(l));
-       if (lines.length > 0) {
-         let lastLine = lines[lines.length - 1];
-         outDiv.innerText = '> ' + lastLine.substring(0, 80) + (lastLine.length > 80 ? '...' : '');
-         
-         // Add UAC warning if it's installing
-         if (lastLine.includes('Starting package install')) {
-            let uacWarn = document.getElementById('uac-warn-' + appId.replace(/\./g, '-'));
-            if (!uacWarn) {
-               uacWarn = document.createElement('div');
-               uacWarn.id = 'uac-warn-' + appId.replace(/\./g, '-');
-               uacWarn.style.color = '#ffcc00';
-               uacWarn.style.marginTop = '4px';
-               uacWarn.style.fontSize = '12px';
-               uacWarn.innerText = '<i class="fa-solid fa-triangle-exclamation"></i> Lütfen görev çubuğunda yanıp sönen bir Yönetici İzni (UAC) kalkanı olup olmadığını kontrol edin!';
-               outDiv.appendChild(uacWarn);
-            }
+  if (window.electronAPI && window.electronAPI.onQuickInstallProgress) {
+    window.electronAPI.onQuickInstallProgress((data) => {
+      const { status, appId, error, text: outText } = data;
+      let color = '#fff';
+      let text = '';
+      
+      const appName = curatedApps.find(a => a.id === appId)?.name || appId;
+      
+      if (!qiProgressLog) return;
+
+      if (status === 'output') {
+         let outDiv = document.getElementById('qi-out-' + appId.replace(/\./g, '-'));
+         if (!outDiv) {
+           outDiv = document.createElement('div');
+           outDiv.id = 'qi-out-' + appId.replace(/\./g, '-');
+           outDiv.style.color = '#888';
+           outDiv.style.marginLeft = '12px';
+           outDiv.style.fontSize = '12px';
+           qiProgressLog.appendChild(outDiv);
          }
-       }
-       qiProgressLog.scrollTop = qiProgressLog.scrollHeight;
-       return;
-    }
+         // Process output
+         let lines = outText.split(/[\r\n]+/).map(l => l.trim()).filter(l => l.length > 1 && /[a-zA-Z0-9]/.test(l));
+         if (lines.length > 0) {
+           let lastLine = lines[lines.length - 1];
+           outDiv.innerText = '> ' + lastLine.substring(0, 80) + (lastLine.length > 80 ? '...' : '');
+           
+           // Add UAC warning if it's installing
+           if (lastLine.includes('Starting package install')) {
+              let uacWarn = document.getElementById('uac-warn-' + appId.replace(/\./g, '-'));
+              if (!uacWarn) {
+                 uacWarn = document.createElement('div');
+                 uacWarn.id = 'uac-warn-' + appId.replace(/\./g, '-');
+                 uacWarn.style.color = '#ffcc00';
+                 uacWarn.style.marginTop = '4px';
+                 uacWarn.style.fontSize = '12px';
+                 uacWarn.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> Lütfen görev çubuğunda yanıp sönen bir Yönetici İzni (UAC) kalkanı olup olmadığını kontrol edin!';
+                 outDiv.appendChild(uacWarn);
+              }
+           }
+         }
+         qiProgressLog.scrollTop = qiProgressLog.scrollHeight;
+         return;
+      }
 
-    if (status === 'installing') {
-      color = '#ff9900';
-      text = `[INSTALLING] Downloading and installing ${appName}...`;
-    } else if (status === 'success') {
-      color = '#00cc99';
-      text = `[SUCCESS] ${appName} installed successfully!`;
-      // remove output div
-      let outDiv = document.getElementById('qi-out-' + appId.replace(/\./g, '-'));
-      if (outDiv) outDiv.remove();
-    } else if (status === 'error') {
-      color = '#ff4757';
-      text = `[ERROR] Failed to install ${appName}: ${error}`;
-    }
-    
-    qiProgressLog.innerHTML += `<div style="color:${color}; margin-top:4px;">${text}</div>`;
-    qiProgressLog.scrollTop = qiProgressLog.scrollHeight;
-  });
-}
+      if (status === 'installing') {
+        color = '#ff9900';
+        text = `[INSTALLING] Downloading and installing ${appName}...`;
+      } else if (status === 'success') {
+        color = '#00cc99';
+        text = `[SUCCESS] ${appName} installed successfully!`;
+        installedAppIds.add(appId);
+        // remove output div
+        let outDiv = document.getElementById('qi-out-' + appId.replace(/\./g, '-'));
+        if (outDiv) outDiv.remove();
+      } else if (status === 'error') {
+        color = '#ff4757';
+        text = `[ERROR] Failed to install ${appName}: ${error}`;
+      }
+      
+      qiProgressLog.innerHTML += `<div style="color:${color}; margin-top:4px;">${text}</div>`;
+      qiProgressLog.scrollTop = qiProgressLog.scrollHeight;
+    });
+  }
 
-});
+  // --- Version & Auto-Updater UI Integration ---
+  if (window.electronAPI && window.electronAPI.getAppVersion) {
+    window.electronAPI.getAppVersion().then(v => {
+      window.appVersion = v;
+      const versionNum = document.getElementById('updater-version-number');
+      if (versionNum) versionNum.textContent = 'v' + v;
+      const sidebarVersionNum = document.getElementById('sidebar-version-number');
+      if (sidebarVersionNum) sidebarVersionNum.textContent = 'v' + v;
+    });
+  }
 
-  // Updater Logic
   const btnUpdaterAction = document.getElementById('btn-updater-action');
   const updaterStatusText = document.getElementById('updater-status-text');
   const updaterProgressContainer = document.getElementById('updater-progress-container');
   const updaterProgressFill = document.getElementById('updater-progress-fill');
-  window.updaterState = 'idle'; // idle, downloading, ready
 
-  // Use a helper function for translation fallback
-  const t = (key) => currentDictionary && currentDictionary[key] ? currentDictionary[key] : key;
+  let updateState = 'idle'; // idle | checking | available | downloading | ready | error
 
   if (btnUpdaterAction && window.electronAPI) {
     btnUpdaterAction.addEventListener('click', async () => {
-      if (window.updaterState === 'idle') {
-        btnUpdaterAction.disabled = true;
-        btnUpdaterAction.textContent = t('updater_checking');
-        const res = await window.electronAPI.checkForUpdates();
-        if (!res.success) {
-          window.updaterState = 'idle';
-          updaterStatusText.textContent = t('updater_error');
-          showToast(t('updater_error'), 'error');
-          btnUpdaterAction.disabled = false;
-          btnUpdaterAction.textContent = t('updater_check_btn');
+      if (updateState === 'ready') {
+        if (window.electronAPI.quitAndInstall) {
+          window.electronAPI.quitAndInstall();
         }
-      } else if (window.updaterState === 'downloading') {
-        // Nothing, disabled
-      } else if (window.updaterState === 'ready') {
-        window.electronAPI.quitAndInstall();
+        return;
+      }
+
+      if (updateState === 'checking' || updateState === 'downloading') return;
+
+      // Check for updates
+      updateState = 'checking';
+      btnUpdaterAction.disabled = true;
+      const checkingText = (currentDictionary && currentDictionary['updater_checking']) || 'Denetleniyor...';
+      btnUpdaterAction.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span class="i18n-text">${checkingText}</span>`;
+
+      try {
+        const res = await window.electronAPI.checkForUpdates();
+        if (!res || !res.success) {
+          updateState = 'idle';
+          btnUpdaterAction.disabled = false;
+          const defaultBtnText = (currentDictionary && currentDictionary['updater_check_btn']) || 'Güncellemeleri Denetle';
+          btnUpdaterAction.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i><span class="i18n-text">${defaultBtnText}</span>`;
+          if (updaterStatusText) {
+            const prefix = (currentDictionary && currentDictionary['updater_version_prefix']) || 'Sürüm:';
+            updaterStatusText.innerHTML = `<span>${prefix}</span> <span id="updater-version-number">v${window.appVersion || '0.0.6'}</span>`;
+          }
+          const errDetail = res?.error ? ((currentDictionary && currentDictionary['updater_error_toast']) ? currentDictionary['updater_error_toast'].replace('{error}', res.error) : `Güncelleme hatası: ${res.error}`) : ((currentDictionary && currentDictionary['updater_error']) || 'Güncelleme denetlenemedi.');
+          showToast(errDetail, 'error');
+        }
+      } catch (err) {
+        updateState = 'idle';
+        btnUpdaterAction.disabled = false;
+        const defaultBtnText = (currentDictionary && currentDictionary['updater_check_btn']) || 'Güncellemeleri Denetle';
+        btnUpdaterAction.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i><span class="i18n-text">${defaultBtnText}</span>`;
+        if (updaterStatusText) {
+          const prefix = (currentDictionary && currentDictionary['updater_version_prefix']) || 'Sürüm:';
+          updaterStatusText.innerHTML = `<span>${prefix}</span> <span id="updater-version-number">v${window.appVersion || '0.0.6'}</span>`;
+        }
+        showToast('Hata: ' + (err.message || err), 'error');
       }
     });
 
-    window.electronAPI.onUpdaterEvent((data) => {
-      if (data.type === 'update-available') {
-        window.updaterState = 'downloading';
-        updaterStatusText.textContent = t('updater_new_found').replace('{version}', data.info.version);
-        updaterProgressContainer.classList.remove('hidden');
-        btnUpdaterAction.textContent = t('updater_downloading');
-        btnUpdaterAction.disabled = true;
-        window.electronAPI.downloadUpdate();
-      } else if (data.type === 'update-not-available') {
-        updaterStatusText.textContent = t('updater_up_to_date_toast');
-        updaterStatusText.style.color = '#00cc99';
-        setTimeout(() => {
-          updaterStatusText.style.color = '';
-          updaterStatusText.innerHTML = `<span data-i18n="updater_version_prefix">${t('updater_version_prefix')}</span> ${window.appVersion ? 'v'+window.appVersion : 'v...'}`;
-        }, 4000);
-        btnUpdaterAction.disabled = false;
-        btnUpdaterAction.textContent = t('updater_check_btn');
-        showToast(t('updater_up_to_date_toast'), 'success');
-      } else if (data.type === 'download-progress') {
-        const percent = Math.round(data.progress.percent);
-        updaterProgressFill.style.width = percent + '%';
-        updaterStatusText.textContent = t('updater_downloading_progress').replace('{percent}', percent);
-      } else if (data.type === 'update-downloaded') {
-        window.updaterState = 'ready';
-        updaterProgressContainer.classList.add('hidden');
-        updaterStatusText.textContent = t('updater_ready');
-        btnUpdaterAction.textContent = t('updater_restart_btn');
-        btnUpdaterAction.disabled = false;
-        btnUpdaterAction.style.background = '#00cc99';
-        showToast(t('updater_ready_toast'), 'success');
-      } else if (data.type === 'error') {
-        window.updaterState = 'idle';
-        updaterProgressContainer.classList.add('hidden');
-        updaterStatusText.textContent = t('updater_error');
-        btnUpdaterAction.disabled = false;
-        btnUpdaterAction.textContent = t('updater_check_btn');
-        showToast(t('updater_error_toast').replace('{error}', data.error), 'error');
-      }
-    });
-  }
-window.addEventListener('DOMContentLoaded', async () => {
-  if (window.electronAPI && window.electronAPI.getAppVersion) {
-    const v = await window.electronAPI.getAppVersion();
-    window.appVersion = v;
-    
-    const versionNum = document.getElementById('updater-version-number');
-    if (versionNum) {
-      versionNum.textContent = 'v' + v;
+    if (window.electronAPI.onUpdaterEvent) {
+      window.electronAPI.onUpdaterEvent((event) => {
+        if (!event) return;
+
+        if (event.type === 'update-not-available') {
+          updateState = 'idle';
+          btnUpdaterAction.disabled = false;
+          const defaultBtnText = (currentDictionary && currentDictionary['updater_check_btn']) || 'Güncellemeleri Denetle';
+          btnUpdaterAction.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i><span class="i18n-text">${defaultBtnText}</span>`;
+          
+          if (updaterStatusText) {
+            const upToDateText = (currentDictionary && currentDictionary['updater_up_to_date_toast']) || 'Uygulamanız güncel!';
+            updaterStatusText.innerHTML = `<span style="color: var(--success, #00cc99);"><i class="fa-solid fa-circle-check" style="margin-right: 4px;"></i>${upToDateText}</span> <span style="color:var(--text-muted); font-size:12px;">(v${window.appVersion || '0.0.6'})</span>`;
+          }
+          showToast((currentDictionary && currentDictionary['updater_up_to_date_toast']) || 'Uygulamanız güncel!', 'success');
+        } else if (event.type === 'update-available') {
+          updateState = 'downloading';
+          const newVer = event.info?.version || '';
+          const msg = (currentDictionary && currentDictionary['updater_new_found'])
+            ? currentDictionary['updater_new_found'].replace('{version}', newVer)
+            : `Yeni sürüm bulundu (${newVer}). İndiriliyor...`;
+          
+          btnUpdaterAction.disabled = true;
+          const dlText = (currentDictionary && currentDictionary['updater_downloading']) || 'İndiriliyor...';
+          btnUpdaterAction.innerHTML = `<i class="fa-solid fa-cloud-arrow-down fa-bounce"></i><span class="i18n-text">${dlText}</span>`;
+          
+          if (updaterProgressContainer) updaterProgressContainer.classList.remove('hidden');
+          if (updaterProgressFill) updaterProgressFill.style.width = '0%';
+          if (updaterStatusText) {
+            updaterStatusText.innerHTML = `<span style="color: var(--primary);"><i class="fa-solid fa-cloud-arrow-down" style="margin-right:4px;"></i>v${newVer} ${dlText}</span>`;
+          }
+          showToast(msg, 'info');
+
+          // Trigger download if available
+          if (window.electronAPI.downloadUpdate) {
+            window.electronAPI.downloadUpdate();
+          }
+        } else if (event.type === 'download-progress') {
+          updateState = 'downloading';
+          const percent = Math.round(event.progress?.percent || 0);
+          if (updaterProgressFill) updaterProgressFill.style.width = `${percent}%`;
+          const progText = (currentDictionary && currentDictionary['updater_downloading_progress'])
+            ? currentDictionary['updater_downloading_progress'].replace('{percent}', percent)
+            : `İndiriliyor... %${percent}`;
+          btnUpdaterAction.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i><span class="i18n-text">${progText}</span>`;
+        } else if (event.type === 'update-downloaded') {
+          updateState = 'ready';
+          btnUpdaterAction.disabled = false;
+          const restartText = (currentDictionary && currentDictionary['updater_restart_btn']) || 'Yeniden Başlat ve Kur';
+          btnUpdaterAction.innerHTML = `<i class="fa-solid fa-arrow-rotate-right"></i><span class="i18n-text">${restartText}</span>`;
+          if (updaterProgressFill) updaterProgressFill.style.width = '100%';
+          if (updaterStatusText) {
+            const readyText = (currentDictionary && currentDictionary['updater_ready']) || 'Güncelleme hazır.';
+            updaterStatusText.innerHTML = `<span style="color: var(--success, #00cc99);"><i class="fa-solid fa-circle-check" style="margin-right: 4px;"></i>${readyText}</span>`;
+          }
+          showToast((currentDictionary && currentDictionary['updater_ready_toast']) || 'Yeni sürüm indirildi! Kurmak için butona tıklayın.', 'success');
+        } else if (event.type === 'error') {
+          updateState = 'idle';
+          btnUpdaterAction.disabled = false;
+          const defaultBtnText = (currentDictionary && currentDictionary['updater_check_btn']) || 'Güncellemeleri Denetle';
+          btnUpdaterAction.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i><span class="i18n-text">${defaultBtnText}</span>`;
+          if (updaterProgressContainer) updaterProgressContainer.classList.add('hidden');
+          if (updaterStatusText) {
+            const prefix = (currentDictionary && currentDictionary['updater_version_prefix']) || 'Sürüm:';
+            updaterStatusText.innerHTML = `<span>${prefix}</span> <span id="updater-version-number">v${window.appVersion || '0.0.6'}</span>`;
+          }
+          const errMsg = (currentDictionary && currentDictionary['updater_error_toast'])
+            ? currentDictionary['updater_error_toast'].replace('{error}', event.error || '')
+            : `Güncelleme hatası: ${event.error || ''}`;
+          showToast(errMsg, 'error');
+        }
+      });
     }
-    const sidebarVersionNum = document.getElementById('sidebar-version-number');
-    if (sidebarVersionNum) {
-      sidebarVersionNum.textContent = 'v' + v;
-    }
-
   }
-});
 
-
-
-
-
-window.addEventListener('DOMContentLoaded', () => {
+  // Clamping validation for shutdown inputs
   ['shut-hrs', 'shut-mins', 'shut-smart-mb', 'shut-smart-dur', 'shut-smart-delay'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
@@ -2347,3 +2959,4 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 });
+

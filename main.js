@@ -4,6 +4,7 @@ const { autoUpdater } = require('electron-updater');
 autoUpdater.autoDownload = false;
 const { exec } = require('child_process');
 const util = require('util');
+const fsSync = require('fs');
 const fs = require('fs/promises');
 const crypto = require('crypto');
 const os = require('os');
@@ -209,6 +210,22 @@ const si = require('systeminformation');
 
 // System IPC Handlers
 ipcMain.handle('get-app-version', () => app.getVersion());
+
+
+ipcMain.handle('show-notification', (event, { title, body }) => {
+  try {
+    const icon = nativeImage.createFromPath(path.join(__dirname, 'public/logo.png'));
+    new Notification({
+      title: title || 'Ü Toolbox',
+      body: body || '',
+      icon: icon
+    }).show();
+    return { success: true };
+  } catch (e) {
+    console.error('show-notification error:', e);
+    return { success: false, error: e.message };
+  }
+});
   ipcMain.handle('get-system-info', async () => {
   const totalMemory = os.totalmem();
   const freeMemory = os.freemem();
@@ -300,12 +317,71 @@ ipcMain.handle('get-pc-usage-history', async () => {
   });
 });
 
+ipcMain.handle('quick-install', async (event, appIds) => {
+  let successCount = 0;
+  let failCount = 0;
+  
+  for (const appId of appIds) {
+    event.sender.send('quick-install-progress', { status: 'installing', appId });
+    try {
+      await new Promise((resolve, reject) => {
+        exec(`winget install --id ${appId} --exact --silent --accept-package-agreements --accept-source-agreements`, { windowsHide: true }, (error, stdout, stderr) => {
+          if (error) {
+            reject(error);
+          } else {
+            resolve();
+          }
+        });
+      });
+      successCount++;
+      event.sender.send('quick-install-progress', { status: 'success', appId });
+    } catch (err) {
+      failCount++;
+      event.sender.send('quick-install-progress', { status: 'error', appId, error: err.message });
+    }
+  }
+  
+  return { success: true, successCount, failCount };
+});
+
+ipcMain.handle('get-installed-apps', async (event, appList) => {
+  return new Promise((resolve) => {
+    const { execFile } = require('child_process');
+    execFile('winget', ['list', '--accept-source-agreements'], { windowsHide: true, maxBuffer: 15 * 1024 * 1024 }, (err, stdout) => {
+      if (err || !stdout) {
+        return resolve({ success: false, installedIds: [] });
+      }
+      const lines = stdout.split('\n');
+      const installedIds = [];
+      const listToCheck = Array.isArray(appList) && appList.length > 0 ? appList : [];
+
+      for (const app of listToCheck) {
+        const patterns = (app.match || [app.id, app.name]).map(p => p.toLowerCase());
+        for (const line of lines) {
+          const lineLower = line.toLowerCase();
+          if (patterns.some(p => lineLower.includes(p))) {
+            installedIds.push(app.id);
+            break;
+          }
+        }
+      }
+
+      resolve({ success: true, installedIds });
+    });
+  });
+});
+
+
+
+
 
 ipcMain.handle('get-usage-stats', async () => {
   const totalMemory = os.totalmem();
   const freeMemory = os.freemem();
   const usedMemory = totalMemory - freeMemory;
   const ramUsageProc = Math.round((usedMemory / totalMemory) * 100) + '%';
+  const usedGB = (usedMemory / (1024 * 1024 * 1024)).toFixed(1);
+  const totalGB = Math.round(totalMemory / (1024 * 1024 * 1024));
 
   const uptimeSecs = os.uptime();
   const days = Math.floor(uptimeSecs / (3600 * 24));
@@ -314,14 +390,17 @@ ipcMain.handle('get-usage-stats', async () => {
 
   return {
     ramUsage: ramUsageProc,
+    usedGB,
+    totalGB,
     uptimeRaw: { days, hours, minutes },
-    hardware: { ram: Math.round(totalMemory / (1024 * 1024 * 1024)) + ' GB' }
+    hardware: { ram: totalGB + ' GB' }
   };
 });
 
 
 async function getFolderStats(dirPath) {
   let stats = { size: 0, files: 0, folders: 0 };
+  if (!dirPath || typeof dirPath !== 'string') return stats;
   try {
     const entries = await fs.readdir(dirPath, { withFileTypes: true });
     for (const entry of entries) {
@@ -334,7 +413,10 @@ async function getFolderStats(dirPath) {
         stats.folders += sub.folders;
       } else {
         stats.files++;
-        try { stats.size += (await fs.stat(fullPath)).size; } catch(e) {}
+        try {
+          const s = await fs.stat(fullPath);
+          stats.size += s.size;
+        } catch(e) {}
       }
     }
   } catch(e) {}
@@ -346,9 +428,179 @@ async function getDirSize(dirPath) {
   return stats.size;
 }
 
+async function getPathSize(targetPath) {
+  if (!targetPath || typeof targetPath !== 'string') return 0;
+  try {
+    const stat = await fs.stat(targetPath);
+    if (stat.isDirectory()) {
+      return await getDirSize(targetPath);
+    } else {
+      return stat.size;
+    }
+  } catch (e) {
+    return 0;
+  }
+}
+
+async function safeGetDirSize(dirPath) {
+  if (!dirPath) return 0;
+  try {
+    return await getDirSize(dirPath);
+  } catch (e) {
+    return 0;
+  }
+}
+
+async function safeGetMultiPathSize(paths) {
+  if (!Array.isArray(paths)) return 0;
+  try {
+    const validPaths = paths.filter(p => typeof p === 'string' && p.length > 0);
+    const sizes = await Promise.all(validPaths.map(p => getPathSize(p)));
+    return sizes.reduce((acc, s) => acc + s, 0);
+  } catch (e) {
+    return 0;
+  }
+}
+
+function getChromiumCachePaths(baseDir) {
+  const paths = [];
+  if (!baseDir || !fsSync.existsSync(baseDir)) return paths;
+  
+  const topDirs = ['ShaderCache', 'GrShaderCache', 'GraphiteDawnCache', 'GPUPersistentCache', 'optimization_guide_hint_cache_store'];
+  for (const t of topDirs) {
+    const full = path.join(baseDir, t);
+    if (fsSync.existsSync(full)) paths.push(full);
+  }
+
+  try {
+    const entries = fsSync.readdirSync(baseDir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isDirectory()) {
+        const pName = entry.name;
+        if (pName === 'Default' || pName.startsWith('Profile') || pName === 'System Profile' || pName === 'Guest Profile') {
+          const profileDir = path.join(baseDir, pName);
+          try {
+            const subEntries = fsSync.readdirSync(profileDir, { withFileTypes: true });
+            for (const sub of subEntries) {
+              if (sub.isDirectory() && sub.name.toLowerCase().includes('cache')) {
+                paths.push(path.join(profileDir, sub.name));
+              }
+            }
+          } catch(e) {}
+        }
+      }
+    }
+  } catch(e) {}
+
+  return paths;
+}
+
+function getFirefoxCachePaths(localAppData, appData) {
+  const paths = [];
+  const roots = [
+    path.join(localAppData, 'Mozilla', 'Firefox', 'Profiles'),
+    path.join(appData, 'Mozilla', 'Firefox', 'Profiles')
+  ];
+  for (const r of roots) {
+    if (fsSync.existsSync(r)) {
+      try {
+        const entries = fsSync.readdirSync(r, { withFileTypes: true });
+        for (const entry of entries) {
+          if (entry.isDirectory()) {
+            const p = path.join(r, entry.name);
+            ['cache2', 'startupCache', 'jumpListCache'].forEach(cName => {
+              const full = path.join(p, cName);
+              if (fsSync.existsSync(full)) paths.push(full);
+            });
+          }
+        }
+      } catch(e) {}
+    }
+  }
+  return paths;
+}
+
+function getBrowserDefinitions(localAppData, appData) {
+  return [
+    {
+      id: 'app_brave',
+      nameKey: 'clean_browser_brave',
+      defaultName: 'Brave Önbellek',
+      icon: 'fa-brands fa-brave',
+      checkDirs: [path.join(localAppData, 'BraveSoftware', 'Brave-Browser', 'User Data')],
+      getPaths: () => getChromiumCachePaths(path.join(localAppData, 'BraveSoftware', 'Brave-Browser', 'User Data'))
+    },
+    {
+      id: 'app_opera',
+      nameKey: 'clean_browser_opera',
+      defaultName: 'Opera Önbellek',
+      icon: 'fa-brands fa-opera',
+      checkDirs: [path.join(localAppData, 'Opera Software', 'Opera Stable'), path.join(appData, 'Opera Software', 'Opera Stable')],
+      getPaths: () => [
+        ...getChromiumCachePaths(path.join(localAppData, 'Opera Software', 'Opera Stable')),
+        ...getChromiumCachePaths(path.join(appData, 'Opera Software', 'Opera Stable'))
+      ]
+    },
+    {
+      id: 'app_chrome',
+      nameKey: 'clean_browser_chrome',
+      defaultName: 'Chrome Önbellek',
+      icon: 'fa-brands fa-chrome',
+      checkDirs: [path.join(localAppData, 'Google', 'Chrome', 'User Data')],
+      getPaths: () => getChromiumCachePaths(path.join(localAppData, 'Google', 'Chrome', 'User Data'))
+    },
+    {
+      id: 'app_edge',
+      nameKey: 'clean_browser_edge',
+      defaultName: 'Edge Önbellek',
+      icon: 'fa-brands fa-edge',
+      checkDirs: [path.join(localAppData, 'Microsoft', 'Edge', 'User Data')],
+      getPaths: () => getChromiumCachePaths(path.join(localAppData, 'Microsoft', 'Edge', 'User Data'))
+    },
+    {
+      id: 'app_opera_gx',
+      nameKey: 'clean_browser_opera_gx',
+      defaultName: 'Opera GX Önbellek',
+      icon: 'fa-brands fa-opera',
+      checkDirs: [path.join(localAppData, 'Opera Software', 'Opera GX Stable'), path.join(appData, 'Opera Software', 'Opera GX Stable')],
+      getPaths: () => [
+        ...getChromiumCachePaths(path.join(localAppData, 'Opera Software', 'Opera GX Stable')),
+        ...getChromiumCachePaths(path.join(appData, 'Opera Software', 'Opera GX Stable'))
+      ]
+    },
+    {
+      id: 'app_firefox',
+      nameKey: 'clean_browser_firefox',
+      defaultName: 'Firefox Önbellek',
+      icon: 'fa-brands fa-firefox-browser',
+      checkDirs: [path.join(localAppData, 'Mozilla', 'Firefox', 'Profiles'), path.join(appData, 'Mozilla', 'Firefox', 'Profiles')],
+      getPaths: () => getFirefoxCachePaths(localAppData, appData)
+    },
+    {
+      id: 'app_vivaldi',
+      nameKey: 'clean_browser_vivaldi',
+      defaultName: 'Vivaldi Önbellek',
+      icon: 'fa-solid fa-compass',
+      checkDirs: [path.join(localAppData, 'Vivaldi', 'User Data')],
+      getPaths: () => getChromiumCachePaths(path.join(localAppData, 'Vivaldi', 'User Data'))
+    },
+    {
+      id: 'app_yandex',
+      nameKey: 'clean_browser_yandex',
+      defaultName: 'Yandex Önbellek',
+      icon: 'fa-brands fa-yandex',
+      checkDirs: [path.join(localAppData, 'Yandex', 'YandexBrowser', 'User Data')],
+      getPaths: () => getChromiumCachePaths(path.join(localAppData, 'Yandex', 'YandexBrowser', 'User Data'))
+    }
+  ];
+}
+
 ipcMain.handle('get-junk-sizes', async () => {
   try {
-    const localAppData = process.env.LOCALAPPDATA;
+    const userProfile = process.env.USERPROFILE || ('C:\\Users\\' + (os.userInfo().username || ''));
+    const localAppData = process.env.LOCALAPPDATA || process.env.LocalAppData || path.join(userProfile, 'AppData', 'Local');
+    const appData = process.env.APPDATA || path.join(userProfile, 'AppData', 'Roaming');
+    const userTemp = process.env.TEMP || process.env.TMP || path.join(localAppData, 'Temp');
     
     const dx_paths = [
       path.join(localAppData, 'D3DSCache'),
@@ -359,79 +611,169 @@ ipcMain.handle('get-junk-sizes', async () => {
       path.join(localAppData, 'DirectX', 'GraphicsCache'),
       'C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\DirectX\\GraphicsCache',
       'C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\DirectX\\GraphicsCache'
-    ];
-    let dx_total = 0;
-    for (let p of dx_paths) dx_total += await getDirSize(p);
+    ].filter(Boolean);
+
+    const [
+      dx_total,
+      user_temp,
+      win_temp,
+      win_update,
+      prefetch,
+      win_logs,
+      delivery_opt,
+      minidumps,
+      defender,
+      wer,
+      thumb_cache,
+      inet_cache,
+      recycle_bin
+    ] = await Promise.all([
+      safeGetMultiPathSize(dx_paths),
+      safeGetDirSize(userTemp),
+      safeGetDirSize('C:\\Windows\\Temp'),
+      safeGetDirSize('C:\\Windows\\SoftwareDistribution\\Download'),
+      safeGetDirSize('C:\\Windows\\Prefetch'),
+      safeGetMultiPathSize(['C:\\Windows\\Logs', 'C:\\Windows\\Panther']),
+      safeGetDirSize('C:\\Windows\\SoftwareDistribution\\DeliveryOptimization'),
+      safeGetMultiPathSize(['C:\\Windows\\Minidump', 'C:\\Windows\\MEMORY.DMP', path.join(localAppData, 'CrashDumps')]),
+      safeGetMultiPathSize(['C:\\ProgramData\\Microsoft\\Windows Defender\\Scans\\History\\Service', 'C:\\ProgramData\\Microsoft\\Windows Defender\\Support']),
+      safeGetDirSize('C:\\ProgramData\\Microsoft\\Windows\\WER'),
+      safeGetDirSize(path.join(localAppData, 'Microsoft', 'Windows', 'Explorer')),
+      safeGetMultiPathSize([path.join(localAppData, 'Microsoft', 'Windows', 'INetCache'), path.join(localAppData, 'Microsoft', 'Windows', 'WebCache')]),
+      safeGetDirSize('C:\\$Recycle.Bin')
+    ]);
 
     const sizes = {
-      user_temp: await getDirSize(process.env.TEMP),
-      win_temp: await getDirSize('C:\\Windows\\Temp'),
-      win_update: await getDirSize('C:\\Windows\\SoftwareDistribution\\Download'),
-      prefetch: await getDirSize('C:\\Windows\\Prefetch'),
-      win_logs: await getDirSize('C:\\Windows\\Logs'),
-      delivery_opt: await getDirSize('C:\\Windows\\SoftwareDistribution\\DeliveryOptimization'),
-      minidumps: await getDirSize('C:\\Windows\\Minidump'),
-      defender: await getDirSize('C:\\ProgramData\\Microsoft\\Windows Defender\\Scans\\History\\Service'),
-      wer: await getDirSize('C:\\ProgramData\\Microsoft\\Windows\\WER'),
-      thumb_cache: await getDirSize(path.join(localAppData, 'Microsoft\\Windows\\Explorer')), // approximate
-      inet_cache: await getDirSize(path.join(localAppData, 'Microsoft\\Windows\\INetCache')),
-      recycle_bin: await getDirSize('C:\\$Recycle.Bin'),
-      dx_cache: dx_total
+      user_temp: user_temp || 0,
+      win_temp: win_temp || 0,
+      win_update: win_update || 0,
+      prefetch: prefetch || 0,
+      win_logs: win_logs || 0,
+      delivery_opt: delivery_opt || 0,
+      minidumps: minidumps || 0,
+      defender: defender || 0,
+      wer: wer || 0,
+      thumb_cache: thumb_cache || 0,
+      inet_cache: inet_cache || 0,
+      recycle_bin: recycle_bin || 0,
+      dx_cache: dx_total || 0
     };
-    return { success: true, sizes };
+
+    // Detect browser applications and their cache sizes
+    const browserDefs = getBrowserDefinitions(localAppData, appData);
+    const detectedApps = [];
+
+    for (const b of browserDefs) {
+      const isInstalled = b.checkDirs.some(d => fsSync.existsSync(d));
+      const paths = b.getPaths();
+      const sizeBytes = await safeGetMultiPathSize(paths);
+      if (isInstalled || sizeBytes > 0) {
+        detectedApps.push({
+          id: b.id,
+          nameKey: b.nameKey,
+          defaultName: b.defaultName,
+          icon: b.icon,
+          size: sizeBytes
+        });
+        sizes[b.id] = sizeBytes;
+      }
+    }
+
+    return { success: true, sizes, apps: detectedApps };
   } catch (error) {
     console.error('get-junk-sizes error:', error);
-    return { success: false, sizes: { user_temp: 0, win_temp: 0, win_update: 0, prefetch: 0 } };
+    return { success: false, sizes: {}, apps: [] };
   }
 });
 
 ipcMain.handle('clean-junk', async (event, targets) => {
   try {
-    let totalFreed = 0;
-    const paths = [];
-    if (targets.includes('user_temp')) paths.push(`$env:TEMP\\*`);
-    if (targets.includes('win_temp')) paths.push(`'C:\\Windows\\Temp\\*'`);
-    if (targets.includes('win_update')) paths.push(`'C:\\Windows\\SoftwareDistribution\\Download\\*'`);
-    if (targets.includes('prefetch')) paths.push(`'C:\\Windows\\Prefetch\\*'`);
-    if (targets.includes('win_logs')) paths.push(`'C:\\Windows\\Logs\\*'`);
-    if (targets.includes('delivery_opt')) paths.push(`'C:\\Windows\\SoftwareDistribution\\DeliveryOptimization\\*'`);
-    if (targets.includes('minidumps')) paths.push(`'C:\\Windows\\Minidump\\*'`);
-    if (targets.includes('thumb_cache')) paths.push(`($env:LOCALAPPDATA + '\\Microsoft\\Windows\\Explorer\\thumbcache_*.db')`);
-    if (targets.includes('defender')) paths.push(`'C:\\ProgramData\\Microsoft\\Windows Defender\\Scans\\History\\Service\\*'`);
-    if (targets.includes('wer')) paths.push(`'C:\\ProgramData\\Microsoft\\Windows\\WER\\*'`);
-    if (targets.includes('inet_cache')) paths.push(`($env:LOCALAPPDATA + '\\Microsoft\\Windows\\INetCache\\*')`);
+    const userProfile = process.env.USERPROFILE || ('C:\\Users\\' + (os.userInfo().username || ''));
+    const localAppData = process.env.LOCALAPPDATA || process.env.LocalAppData || path.join(userProfile, 'AppData', 'Local');
+    const appData = process.env.APPDATA || path.join(userProfile, 'AppData', 'Roaming');
+    const userTemp = process.env.TEMP || process.env.TMP || path.join(localAppData, 'Temp');
+
+    const tasks = [];
+    if (targets.includes('user_temp')) tasks.push({ ps: `$env:TEMP\\*`, paths: [userTemp] });
+    if (targets.includes('win_temp')) tasks.push({ ps: `'C:\\Windows\\Temp\\*'`, paths: ['C:\\Windows\\Temp'] });
+    if (targets.includes('win_update')) tasks.push({ ps: `'C:\\Windows\\SoftwareDistribution\\Download\\*'`, paths: ['C:\\Windows\\SoftwareDistribution\\Download'] });
+    if (targets.includes('prefetch')) tasks.push({ ps: `'C:\\Windows\\Prefetch\\*'`, paths: ['C:\\Windows\\Prefetch'] });
+    if (targets.includes('win_logs')) {
+      tasks.push({ ps: `'C:\\Windows\\Logs\\*'`, paths: ['C:\\Windows\\Logs'] });
+      tasks.push({ ps: `'C:\\Windows\\Panther\\*'`, paths: ['C:\\Windows\\Panther'] });
+    }
+    if (targets.includes('delivery_opt')) tasks.push({ ps: `'C:\\Windows\\SoftwareDistribution\\DeliveryOptimization\\*'`, paths: ['C:\\Windows\\SoftwareDistribution\\DeliveryOptimization'] });
+    if (targets.includes('minidumps')) {
+      tasks.push({ ps: `'C:\\Windows\\Minidump\\*'`, paths: ['C:\\Windows\\Minidump'] });
+      tasks.push({ ps: `'C:\\Windows\\MEMORY.DMP'`, paths: ['C:\\Windows\\MEMORY.DMP'] });
+      tasks.push({ ps: `($env:LOCALAPPDATA + '\\CrashDumps\\*')`, paths: [path.join(localAppData, 'CrashDumps')] });
+    }
+    if (targets.includes('thumb_cache')) tasks.push({ ps: `($env:LOCALAPPDATA + '\\Microsoft\\Windows\\Explorer\\thumbcache_*.db')`, paths: [] });
+    if (targets.includes('defender')) {
+      tasks.push({ ps: `'C:\\ProgramData\\Microsoft\\Windows Defender\\Scans\\History\\Service\\*'`, paths: ['C:\\ProgramData\\Microsoft\\Windows Defender\\Scans\\History\\Service'] });
+      tasks.push({ ps: `'C:\\ProgramData\\Microsoft\\Windows Defender\\Support\\*'`, paths: ['C:\\ProgramData\\Microsoft\\Windows Defender\\Support'] });
+    }
+    if (targets.includes('wer')) tasks.push({ ps: `'C:\\ProgramData\\Microsoft\\Windows\\WER\\*'`, paths: ['C:\\ProgramData\\Microsoft\\Windows\\WER'] });
+    if (targets.includes('inet_cache')) {
+      tasks.push({ ps: `($env:LOCALAPPDATA + '\\Microsoft\\Windows\\INetCache\\*')`, paths: [path.join(localAppData, 'Microsoft', 'Windows', 'INetCache')] });
+      tasks.push({ ps: `($env:LOCALAPPDATA + '\\Microsoft\\Windows\\WebCache\\*')`, paths: [path.join(localAppData, 'Microsoft', 'Windows', 'WebCache')] });
+    }
     if (targets.includes('dx_cache')) {
-      paths.push(`($env:LOCALAPPDATA + '\\D3DSCache\\*')`);
-      paths.push(`($env:LOCALAPPDATA + '\\NVIDIA\\*Cache*\\*')`);
-      paths.push(`($env:LOCALAPPDATA + '\\NVIDIA Corporation\\*Cache*\\*')`);
-      paths.push(`($env:LOCALAPPDATA + '\\AMD\\*Cache*\\*')`);
-      paths.push(`($env:LOCALAPPDATA + '\\Intel\\*Cache*\\*')`);
-      paths.push(`($env:LOCALAPPDATA + '\\DirectX\\GraphicsCache\\*')`);
-      paths.push(`'C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\DirectX\\GraphicsCache\\*'`);
-      paths.push(`'C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\DirectX\\GraphicsCache\\*'`);
+      tasks.push({ ps: `($env:LOCALAPPDATA + '\\D3DSCache\\*')`, paths: [path.join(localAppData, 'D3DSCache')] });
+      tasks.push({ ps: `($env:LOCALAPPDATA + '\\NVIDIA\\*Cache*\\*')`, paths: [] });
+      tasks.push({ ps: `($env:LOCALAPPDATA + '\\NVIDIA Corporation\\*Cache*\\*')`, paths: [] });
+      tasks.push({ ps: `($env:LOCALAPPDATA + '\\AMD\\*Cache*\\*')`, paths: [] });
+      tasks.push({ ps: `($env:LOCALAPPDATA + '\\Intel\\*Cache*\\*')`, paths: [] });
+      tasks.push({ ps: `($env:LOCALAPPDATA + '\\DirectX\\GraphicsCache\\*')`, paths: [path.join(localAppData, 'DirectX', 'GraphicsCache')] });
+      tasks.push({ ps: `'C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\DirectX\\GraphicsCache\\*'`, paths: ['C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\DirectX\\GraphicsCache'] });
+      tasks.push({ ps: `'C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\DirectX\\GraphicsCache\\*'`, paths: ['C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\DirectX\\GraphicsCache'] });
     }
-    if (targets.includes('recycle_bin')) paths.push(`'C:\\$Recycle.Bin\\*'`);
+    if (targets.includes('recycle_bin')) tasks.push({ ps: `'C:\\$Recycle.Bin\\*'`, paths: ['C:\\$Recycle.Bin'] });
 
-    if (paths.length === 0) return { success: true, message: 'Seçili konum yok.', freed: 0 };
-
-    for (let i = 0; i < paths.length; i++) {
-      const p = paths[i];
-
-      event.sender.send('clean-progress', Math.round((i / paths.length) * 100));
-
-      const cmd = `
-           $sizeBefore = [long](Get-ChildItem -Path ${p} -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum;
-           Remove-Item -Path ${p} -Recurse -Force -ErrorAction SilentlyContinue;
-           $sizeAfter = [long](Get-ChildItem -Path ${p} -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum;
-           Write-Output ($sizeBefore - $sizeAfter);
-        `;
-
-      const { stdout } = await execPromise(`powershell -NoProfile -Command "${cmd.replace(/\n/g, ' ')}"`);
-      const freedBytes = parseInt(stdout.trim(), 10);
-      if (!isNaN(freedBytes) && freedBytes > 0) totalFreed += freedBytes;
-
-      event.sender.send('clean-progress', Math.round(((i + 1) / paths.length) * 100));
+    const browserDefs = getBrowserDefinitions(localAppData, appData);
+    for (const b of browserDefs) {
+      if (targets.includes(b.id)) {
+        const bPaths = b.getPaths();
+        for (const p of bPaths) {
+          if (fsSync.existsSync(p)) {
+            tasks.push({ ps: `'${p.replace(/'/g, "''")}\\*'`, paths: [p] });
+          }
+        }
+      }
     }
+
+    if (tasks.length === 0) return { success: true, message: 'Seçili konum yok.', freed: 0 };
+
+    let totalFreed = 0;
+
+    for (let i = 0; i < tasks.length; i++) {
+      const task = tasks[i];
+      event.sender.send('clean-progress', Math.round((i / tasks.length) * 100));
+
+      let sizeBefore = 0;
+      if (task.paths.length > 0) {
+        sizeBefore = await safeGetMultiPathSize(task.paths);
+      }
+
+      try {
+        const cmd = `Remove-Item -Path ${task.ps} -Recurse -Force -ErrorAction SilentlyContinue; exit 0`;
+        await execPromise(`powershell -NoProfile -Command "${cmd}"`);
+      } catch (e) {
+        // Ignore deletion errors for locked files
+      }
+
+      let sizeAfter = 0;
+      if (task.paths.length > 0) {
+        sizeAfter = await safeGetMultiPathSize(task.paths);
+      }
+      
+      const freed = sizeBefore - sizeAfter;
+      if (freed > 0) totalFreed += freed;
+      
+      await new Promise(r => setImmediate(r));
+    }
+
+    event.sender.send('clean-progress', 100);
 
     const freedMB = (totalFreed / (1024 * 1024)).toFixed(2);
     return { success: true, message: 'msg_clean_success', freed: freedMB };
@@ -520,6 +862,57 @@ ipcMain.handle('free-ram', async (event) => {
     return result;
   } catch (err) {
     return { success: false, message: err.message };
+  }
+});
+
+ipcMain.handle('optimize-trim', async () => {
+  try {
+    const script = `
+      $ProgressPreference = 'SilentlyContinue';
+      $disks = Get-PhysicalDisk -ErrorAction SilentlyContinue;
+      $parts = Get-Partition -ErrorAction SilentlyContinue;
+      $ssdLetters = @();
+
+      foreach ($p in $parts) {
+        if ($p.DriveLetter) {
+          $d = $disks | Where-Object { $_.DeviceId -eq $p.DiskNumber };
+          if ($d -and $d.MediaType -eq 'SSD') {
+            $ssdLetters += ($p.DriveLetter + ':');
+          }
+        }
+      }
+
+      if ($ssdLetters.Count -eq 0) {
+        $ssdLetters = @('C:');
+      }
+
+      $trimmedDrives = @();
+      foreach ($dl in $ssdLetters) {
+        $letterOnly = $dl.Replace(':', '');
+        try {
+          Optimize-Volume -DriveLetter $letterOnly -ReTrim -ErrorAction Stop | Out-Null;
+          $trimmedDrives += $dl;
+        } catch {
+          try {
+            defrag $dl /L | Out-Null;
+            $trimmedDrives += $dl;
+          } catch {}
+        }
+      }
+
+      if ($trimmedDrives.Count -gt 0) {
+        $trimmedDrives -join ', '
+      } else {
+        $ssdLetters -join ', '
+      }
+    `;
+    const b64 = Buffer.from(script, 'utf16le').toString('base64');
+    const { stdout } = await execPromise(`powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ${b64}`);
+    const drives = stdout.trim() || 'C:';
+    return { success: true, drives };
+  } catch (err) {
+    console.error('optimize-trim error:', err);
+    return { success: false, error: err.message };
   }
 });
 
@@ -662,6 +1055,7 @@ ipcMain.handle('schedule-smart-shutdown', async (event, mbThreshold, durationMin
     let highSpeedCounter = 0;
     const requiredSeconds = durationMin * 60;
     const thresholdBytes = mbThreshold * 1024 * 1024;
+    const pollIntervalSec = 3;
     
     smartShutdownInterval = setInterval(async () => {
       try {
@@ -669,10 +1063,10 @@ ipcMain.handle('schedule-smart-shutdown', async (event, mbThreshold, durationMin
         const totalRxSec = netStats.reduce((sum, intf) => sum + Math.max(0, intf.rx_sec || 0), 0);
         
         if (totalRxSec < thresholdBytes) {
-          lowSpeedCounter++;
+          lowSpeedCounter += pollIntervalSec;
           highSpeedCounter = 0;
         } else {
-          highSpeedCounter++;
+          highSpeedCounter += pollIntervalSec;
           if (highSpeedCounter >= 10) {
             lowSpeedCounter = 0;
           }
@@ -686,7 +1080,7 @@ ipcMain.handle('schedule-smart-shutdown', async (event, mbThreshold, durationMin
       } catch (e) {
         console.error('Smart shutdown network check error:', e);
       }
-    }, 1000);
+    }, pollIntervalSec * 1000);
     
     return { success: true };
   } catch (err) {
@@ -776,6 +1170,18 @@ const TWEAKS_MAP = {
     off: `powercfg.exe /hibernate on`,
     reqAdmin: true, type: 'cmd'
   },
+  'tweak-hags': {
+    check: `IF ((Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers' -Name 'HwSchMode' -ErrorAction SilentlyContinue).HwSchMode -eq 1) { '0' } ELSE { '1' }`,
+    on: `reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers" /v "HwSchMode" /t REG_DWORD /d 2 /f`,
+    off: `reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers" /v "HwSchMode" /t REG_DWORD /d 1 /f`,
+    reqAdmin: true, type: 'cmd'
+  },
+  'tweak-trim': {
+    check: `IF ((fsutil behavior query DisableDeleteNotify) -match '= 0') { '1' } ELSE { '0' }`,
+    on: `fsutil behavior set DisableDeleteNotify 0`,
+    off: `fsutil behavior set DisableDeleteNotify 1`,
+    reqAdmin: true, type: 'cmd'
+  },
   'tweak-telemetry': {
     key: 'HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\DataCollection', val: 'AllowTelemetry',
     checkType: 'DWORD', checkVal: '0x0',
@@ -795,6 +1201,34 @@ const TWEAKS_MAP = {
     key: 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\Ndu', val: 'Start',
     checkType: 'DWORD', checkVal: '0x4',
     onVal: '0x4', offVal: '0x2', reqAdmin: true, type: 'reg'
+  },
+  'tweak-copilot-recall': {
+    key: 'HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsCopilot', val: 'TurnOffWindowsCopilot',
+    checkType: 'DWORD', checkVal: '0x1',
+    onVal: '1', offDelete: true, reqAdmin: false, type: 'reg',
+    extraOn: 'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot" /v "TurnOffWindowsCopilot" /t REG_DWORD /d 1 /f & reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI" /v "DisableAIDataAnalysis" /t REG_DWORD /d 1 /f & reg add "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsAI" /v "DisableAIDataAnalysis" /t REG_DWORD /d 1 /f',
+    extraOff: 'reg delete "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsCopilot" /v "TurnOffWindowsCopilot" /f & reg delete "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsAI" /v "DisableAIDataAnalysis" /f & reg delete "HKCU\\Software\\Policies\\Microsoft\\Windows\\WindowsAI" /v "DisableAIDataAnalysis" /f'
+  },
+  'tweak-typing-telemetry': {
+    key: 'HKCU\\Software\\Microsoft\\Personalization\\Settings', val: 'AcceptedPrivacyPolicy',
+    checkType: 'DWORD', checkVal: '0x0',
+    onVal: '0', offVal: '1', reqAdmin: false, type: 'reg',
+    extraOn: 'reg add "HKCU\\Software\\Microsoft\\InputPersonalization" /v "RestrictImplicitInkCollection" /t REG_DWORD /d 1 /f & reg add "HKCU\\Software\\Microsoft\\InputPersonalization" /v "RestrictImplicitTextCollection" /t REG_DWORD /d 1 /f & reg add "HKCU\\Software\\Microsoft\\InputPersonalization\\TrainedDataStore" /v "HarvestContacts" /t REG_DWORD /d 0 /f',
+    extraOff: 'reg add "HKCU\\Software\\Microsoft\\InputPersonalization" /v "RestrictImplicitInkCollection" /t REG_DWORD /d 0 /f & reg add "HKCU\\Software\\Microsoft\\InputPersonalization" /v "RestrictImplicitTextCollection" /t REG_DWORD /d 0 /f'
+  },
+  'tweak-advertising-id': {
+    key: 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\AdvertisingInfo', val: 'Enabled',
+    checkType: 'DWORD', checkVal: '0x0',
+    onVal: '0', offVal: '1', reqAdmin: false, type: 'reg',
+    extraOn: 'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo" /v "DisabledByGroupPolicy" /t REG_DWORD /d 1 /f',
+    extraOff: 'reg delete "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\AdvertisingInfo" /v "DisabledByGroupPolicy" /f'
+  },
+  'tweak-error-reporting': {
+    key: 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\WerSvc', val: 'Start',
+    checkType: 'DWORD', checkVal: '0x4',
+    onVal: '4', offVal: '3', reqAdmin: true, type: 'reg',
+    extraOn: 'reg add "HKCU\\Software\\Microsoft\\Windows\\Windows Error Reporting" /v "Disabled" /t REG_DWORD /d 1 /f & reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting" /v "Disabled" /t REG_DWORD /d 1 /f & sc.exe stop WerSvc',
+    extraOff: 'reg delete "HKCU\\Software\\Microsoft\\Windows\\Windows Error Reporting" /v "Disabled" /f & reg delete "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Windows Error Reporting" /v "Disabled" /f'
   },
   'tweak-classic-context': {
     check: `IF (Test-Path "HKCU:\\Software\\Classes\\CLSID\\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\\InprocServer32") { '1' } ELSE { '0' }`,
@@ -821,31 +1255,40 @@ const TWEAKS_MAP = {
 ipcMain.handle('get-all-tweak-statuses', async (event, tweakIds) => {
   try {
     const results = {};
-    let script = '';
-    for (const tId of tweakIds) {
-      const tweak = TWEAKS_MAP[tId];
-      if (!tweak) continue;
-      if (tweak.type === 'reg') {
-         script += `$r = & reg query "${tweak.key}" /v "${tweak.val}" 2>$null; if ($r -join ' ' -match "${tweak.checkVal}") { Write-Host "${tId}=1" } else { Write-Host "${tId}=0" };\n`;
-      } else if (tweak.type === 'ps' || tweak.type === 'cmd') {
-         script += `$r = Invoke-Command -ScriptBlock { ${tweak.check} }; Write-Host "${tId}=$r";\n`;
+    if (!Array.isArray(tweakIds) || tweakIds.length === 0) return results;
+
+    const chunkSize = 6;
+    for (let i = 0; i < tweakIds.length; i += chunkSize) {
+      const chunk = tweakIds.slice(i, i + chunkSize);
+      let script = '$ProgressPreference = "SilentlyContinue";\n';
+      for (const tId of chunk) {
+        const tweak = TWEAKS_MAP[tId];
+        if (!tweak) continue;
+        if (tweak.type === 'reg') {
+          script += `$r = & reg query "${tweak.key}" /v "${tweak.val}" 2>$null; if ($r -join ' ' -match "${tweak.checkVal}") { Write-Host "${tId}=1" } else { Write-Host "${tId}=0" };\n`;
+        } else if (tweak.type === 'ps' || tweak.type === 'cmd') {
+          script += `$r = (& { ${tweak.check} } | Out-String).Trim(); Write-Host "${tId}=$r";\n`;
+        }
+      }
+
+      if (script.length > 0) {
+        const b64 = Buffer.from(script, 'utf16le').toString('base64');
+        const cmd = `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ${b64}`;
+        try {
+          const { stdout } = await execPromise(cmd);
+          const lines = (stdout || '').split(/\r?\n/);
+          for (const line of lines) {
+            const parts = line.trim().split('=');
+            if (parts.length === 2) {
+              results[parts[0]] = parts[1] === '1';
+            }
+          }
+        } catch (e) {
+          console.error('Batch status check error:', e);
+        }
       }
     }
-    
-    if (script.length > 0) {
-      const b64 = Buffer.from(script, 'utf16le').toString('base64');
-      const cmd = `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ${b64}`;
-      const { stdout } = await execPromise(cmd);
-      
-      const lines = stdout.split('\n');
-      for (const line of lines) {
-         const parts = line.trim().split('=');
-         if (parts.length === 2) {
-            results[parts[0]] = parts[1] === '1';
-         }
-      }
-    }
-    
+
     // Fallback for any tweak that failed or was missed
     for (const tId of tweakIds) {
       if (results[tId] === undefined) results[tId] = false;
@@ -1405,6 +1848,10 @@ app.on('window-all-closed', () => {
 });
 
 // Auto Updater Logic
+if (!app.isPackaged) {
+  autoUpdater.forceDevUpdateConfig = true;
+}
+
 autoUpdater.on('update-available', (info) => {
   if (mainWindow) mainWindow.webContents.send('updater-event', { type: 'update-available', info });
 });
@@ -1426,6 +1873,48 @@ ipcMain.handle('check-for-updates', async () => {
     const result = await autoUpdater.checkForUpdates();
     return { success: true, version: result?.updateInfo?.version };
   } catch (err) {
+    console.warn('autoUpdater check failed, trying GitHub API fallback:', err.message);
+    try {
+      const https = require('https');
+      const fetchRelease = () => new Promise((resolve, reject) => {
+        const req = https.get('https://api.github.com/repos/obteknoloji/u-toolbox/releases/latest', {
+          headers: { 'User-Agent': 'u-toolbox' }
+        }, (res) => {
+          let data = '';
+          res.on('data', chunk => data += chunk);
+          res.on('end', () => {
+            try {
+              resolve(JSON.parse(data));
+            } catch (e) { reject(e); }
+          });
+        });
+        req.on('error', reject);
+      });
+      const release = await fetchRelease();
+      if (release && release.tag_name) {
+        const latestVer = release.tag_name.replace(/^v/, '');
+        const currentVer = app.getVersion().replace(/^v/, '');
+        const vA = latestVer.split('.').map(n => parseInt(n, 10) || 0);
+        const vB = currentVer.split('.').map(n => parseInt(n, 10) || 0);
+        let isNewer = false;
+        for (let i = 0; i < Math.max(vA.length, vB.length); i++) {
+          const numA = vA[i] || 0;
+          const numB = vB[i] || 0;
+          if (numA > numB) { isNewer = true; break; }
+          if (numA < numB) { isNewer = false; break; }
+        }
+
+        if (isNewer) {
+          if (mainWindow) mainWindow.webContents.send('updater-event', { type: 'update-available', info: { version: release.tag_name } });
+          return { success: true, version: release.tag_name };
+        } else {
+          if (mainWindow) mainWindow.webContents.send('updater-event', { type: 'update-not-available', info: { version: release.tag_name } });
+          return { success: true, version: release.tag_name };
+        }
+      }
+    } catch (apiErr) {
+      console.error('GitHub fallback check failed:', apiErr.message);
+    }
     return { success: false, error: err.message };
   }
 });
@@ -1595,59 +2084,24 @@ ipcMain.handle('ts-run-task', async (event, taskName) => {
   });
 });
 
+// --- Task Scheduler Logic ---
+
+
+
+
+
+
+
+
+
+
 ipcMain.handle('open-external', async (event, url) => {
   return require('electron').shell.openExternal(url);
 });
 
-ipcMain.handle('quick-install', async (event, appIds) => {
-  let successCount = 0;
-  let failCount = 0;
-  
-  for (const appId of appIds) {
-    event.sender.send('quick-install-progress', { status: 'installing', appId });
-    try {
-      await new Promise((resolve, reject) => {
-        const { spawn } = require('child_process');
-        const child = spawn('winget', ['install', '--id', appId, '--exact', '--silent', '--accept-package-agreements', '--accept-source-agreements'], { windowsHide: true });
-        
-        let fullStdout = '';
-        let fullStderr = '';
 
-        child.stdout.on('data', (data) => {
-          const str = data.toString();
-          fullStdout += str;
-          event.sender.send('quick-install-progress', { status: 'output', appId, text: str });
-        });
 
-        child.stderr.on('data', (data) => {
-          const str = data.toString();
-          fullStderr += str;
-          event.sender.send('quick-install-progress', { status: 'output', appId, text: str });
-        });
 
-        child.on('close', (code) => {
-          if (code === 0) {
-            resolve();
-          } else {
-            if (fullStdout.includes('already installed') || fullStdout.includes('No available upgrade found') || fullStdout.includes('zaten yüklü') || fullStdout.includes('Zaten yüklü') || fullStdout.includes('No newer package versions')) {
-              resolve();
-            } else {
-              reject(new Error(fullStdout.trim() || fullStderr.trim() || 'Exit code: ' + code));
-            }
-          }
-        });
-        
-        child.on('error', (err) => {
-           reject(err);
-        });
-      });
-      successCount++;
-      event.sender.send('quick-install-progress', { status: 'success', appId });
-    } catch (err) {
-      failCount++;
-      event.sender.send('quick-install-progress', { status: 'error', appId, error: err.message });
-    }
-  }
-  
-  return { success: true, successCount, failCount };
-});
+
+
+

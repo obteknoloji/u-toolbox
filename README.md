@@ -16,17 +16,40 @@
 <img src="https://raw.githubusercontent.com/obteknoloji/u-toolbox/refs/heads/main/preview.png">
 
 ## Öne Çıkan Özellikler
-- **Sistem İzleme & Özeti:** CPU, RAM, Ekran Kartı, Depolama ve İnternet kullanımınızı anlık olarak modern bir panodan takip edin.
-- **Derinlemesine Temizlik:** Temp, Prefetch, Windows Update artıkları, Minidump ve önbellek dosyalarını güvenle temizleyerek disk alanı açın. Temizlik geçmişinizi saklayın.
-- **RAM Optimizasyonu:** Arka planda bekleyen ve askıda kalan uygulamaların bellekteki (Working Set) yerini zorla boşaltarak sistemi rahatlatın.
-- **Gelişmiş Windows Özelleştirici:** Ağ darboğazını (Network Throttling) kaldırma, Nagle algoritmasını kapatıp ping düşürme, işlemci mikro uykularını iptal etme (Ultimate Performance) vb. gizli Windows 11 ayarlarına tek tıkla erişin.
-- **Dosya Öğütücü:** İçine rastgele veri yazarak (DoD 3-pass wipe) dosyaları diskten kalıcı olarak, bir daha asla geri getirilemeyecek şekilde yok edin.
-- **Kapanış Planlayıcı:** Bilgisayarınızı geri sayım sayacıyla veya belirli bir saatte otomatik olarak kapanmaya programlayın.
-- **Kullanım Geçmişi:** Bilgisayarınızı hangi gün ve hangi saat aralıklarında ne kadar süreyle kullandığınızı detaylı olarak görüntüleyin.
-- **Masaüstü Düzen Yöneticisi:** Kusursuz dizdiğiniz masaüstü simgelerinin konumlarını kaydetme ve Windows kafasına göre karıştırdığında tek tıkla eski haline (ışınlayarak) geri getirin.
-- **Klasör Sıkıştırıcı:** Oyun veya program dosyalarını performans kaybı yaşatmadan Windows'un yerel Compact algoritmasıyla küçültüp gigabaytlarca yer açın.
-- **Sistem Geri Yükleme:** Herhangi bir kritik ayar öncesi Windows'un sağlıklı anının güvenli yedeğini tek tıkla oluşturun.
-- **Çoklu Dil ve Tema Desteği:** Akıcı bir şekilde çalışan İngilizce/Türkçe dil seçenekleri ile modern Karanlık (Dark) ve Aydınlık (Light) tema geçişleri.
+
+### 📊 Sistem İzleme ve Analiz
+- **Canlı Donanım ve Sistem Özeti:** İşlemci, anakart, ekran kartı (VRAM kapasitesi dahil), bellek yuva bilgileri ve depolama birimlerini detaylı olarak anlık takip edin.
+- **Sistem Çalışma Süresi (Uptime):** Bilgisayarınızın kesintisiz çalışma süresini ve işletim sistemi yapı numarasını anlık izleyin.
+- **PC Kullanım Geçmişi:** Bilgisayarın hangi gün ve saat aralıklarında açık kaldığını interaktif Gantt grafiği üzerinde görselleştirin.
+
+### ⚡ Performans ve Bellek Yönetimi
+- **Kapsamlı Disk Temizliği:** Kullanıcı ve sistem geçici dosyaları (%TEMP%, Windows Temp), Prefetch, Windows Update indirme önbelleği, Dağıtım İyileştirme (Delivery Optimization), Windows Hata Raporları (WER), DirectX gölgelendirici önbelleği, Minidump ve Defender tarama geçmişini güvenle temizleyerek gigabaytlarca disk alanı kazanın.
+- **Akıllı RAM Optimizasyonu:** Beklemede olan ve askıda kalan arka plan süreçlerinin bellek çalışma kümesini (Working Set) sistem seviyesinde zorla boşaltarak kullanılabilir RAM miktarını artırın.
+- **Otomatik RAM Temizliği (Watchdog):** Belirlenen RAM kullanım eşiği (%X) aşıldığında veya kullanıcı tanımlı periyotlarda (dakika/saat döngüsü) arka planda sessiz ve kesintisiz otomatik bellek temizliği gerçekleştirin.
+- **Nihai (Ultimate) Performans Güç Planı:** İşlemcinin çekirdek park etme ve mikro uyku durumlarını devre dışı bırakıp donanım tepki süresini maksimize eden gizli Windows güç modunu etkinleştirin.
+- **Hazırda Bekletme (Hibernation) Yönetimi:** `hiberfil.sys` dosyasını sistemden kaldırarak RAM kapasiteniz kadar devasa depolama alanını anında geri kazanın.
+
+### 🛡️ Gizlilik ve Windows İnce Ayarları (Tweaks)
+- **Gizlilik ve Telemetri Koruması:** Windows arka plan tanılama verilerini, reklam kimliği takibini, Başlat Menüsü Bing arama entegrasyonunu, konum servislerini ve etkinlik geçmişi kaydını tek tıkla devre dışı bırakın.
+- **Gelişmiş Ağ ve Düşük Gecikme (Low Latency):** Windows Ağ Kısıtlamasını (Network Throttling) kaldırın ve Nagle algoritmasını (TCPNoDelay/TcpAckFrequency) optimize ederek çevrim içi oyunlarda ağ gecikmesini (ping) minimuma indirin.
+- **Sistem Geri Yükleme Entegrasyonu:** Kritik sistem yapılandırmaları öncesinde tek tıkla güvenli Windows Geri Yükleme Noktası (Restore Point) oluşturun.
+- **Gömülü Bileşen Yönetimi (Debloat):** Microsoft Edge ve OneDrive gibi yerleşik bileşenlerin durumunu denetleyin ve sistemden arındırın.
+
+### 🛠️ Gelişmiş Sistem Araçları
+- **Toplu Program Kurucu (Winget):** Geliştirici ortamları, tarayıcılar, oyun platformları ve yardımcı araçları resmi Microsoft Winget deposu üzerinden tek tıkla, sessiz ve güvenli şekilde kurun.
+- **Klasör Sıkıştırıcı (Compact OS Engine):** Oyun ve uygulama dizinlerini performans veya dosya bütünlüğü kaybı yaşamadan Windows'un yerel sıkıştırma algoritmalarıyla (XPRESS4K, XPRESS8K, XPRESS16K, LZX) sıkıştırarak disk alanından tasarruf edin.
+- **Masaüstü Düzen Yöneticisi:** Masaüstü simge yerleşimlerinizi profiller halinde yedekleyin; çözünürlük veya monitör değişimlerinde bozulan simge dizilimlerini saniyeler içinde geri yükleyin.
+- **Kalıcı Dosya Öğütücü (File Shredder):** Hassas verileri disk üzerinden kurtarılamaz şekilde kalıcı olarak yok etmek için DoD 5220.22-M standartlarına uygun 3 aşamalı rastgele veri üzerine yazma (3-pass wipe) algoritmasını kullanın.
+- **Gelişmiş Kapanış & Akıllı İndirme Bekçisi:**
+  - Belirli bir saatte veya geri sayım sayacıyla otomatik kapanma planlayın.
+  - **Akıllı İndirme Bekçisi (Smart Shutdown):** Ağ indirme hızınız belirlenen eşiğin (MB/s) altına düştüğünde ve indirme tamamlandığında bilgisayarınızı otomatik ve güvenli şekilde kapatın.
+- **Zamanlanmış Görev Yöneticisi:** Windows Görev Zamanlayıcısı üzerinde özel komut ve betiklerinizi zamanlayın, denetleyin ve yönetin.
+
+### 🌟 Kullanıcı Deneyimi ve Sistem Entegrasyonu
+- **Sistem Tepsisi (System Tray) Desteği:** Uygulamayı arka planda minimum kaynak tüketimiyle çalıştırın, sistem tepsisinden tek tıkla RAM temizliği yapın.
+- **Modern ve Akıcı Arayüz:** Göz yormayan modern koyu (Dark) ve aydınlık (Light) tema seçenekleri.
+- **Tam Çoklu Dil Desteği:** Türkçe ve İngilizce dil seçenekleri arasında anında dinamik geçiş.
+- **Dahili Güncelleme Denetleyicisi:** Yeni sürümleri doğrudan uygulama içinden kontrol edin ve güncelleyin.
 ---
 ## Geliştirme ve Kurulum
 Projeyi kendi bilgisayarınızda çalıştırmak veya geliştirmeye katkıda bulunmak için aşağıdaki adımları izleyin.

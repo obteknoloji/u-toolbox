@@ -1,7 +1,7 @@
 {
   "name": "u-toolbox",
   "productName": "Ü Toolbox",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "description": "An advanced system optimization and performance toolkit for Windows 11.",
   "author": "obteknoloji",
   "private": true,
@@ -10,7 +10,7 @@
     "dev": "vite --port 5133 --strictPort",
     "build": "vite build --base=./ --outDir out",
     "preview": "vite preview",
-    "electron:start": "cross-env ELECTRON_RUN_AS_NODE= NODE_ENV=development electron .",
+    "electron:start": "cross-env NODE_ENV=development electron .",
     "electron:dev": "concurrently -k \"cross-env BROWSER=none npm run dev\" \"wait-on tcp:5133 && npm run electron:start\"",
     "electron:build": "npm run build && electron-builder",
     "release": "npm run build && electron-builder --win --publish always"
