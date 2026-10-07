@@ -6,6 +6,9 @@
   <a href="https://github.com/obteknoloji/u-toolbox/releases/latest">
     <img src="https://img.shields.io/github/v/release/obteknoloji/u-toolbox?label=version&color=blue" alt="Latest Release">
   </a>
+  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/obteknoloji/UToolbox">
+    <img src="https://img.shields.io/badge/winget-obteknoloji.UToolbox-0078d7?logo=windows&logoColor=white" alt="winget">
+  </a>
   <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License">
   <img src="https://img.shields.io/badge/platform-Windows_11-0078d7" alt="Platform">
 </p>
@@ -14,6 +17,23 @@
 **Ü Toolbox**, Windows 11 deneyiminizi iyileştirmek, gizliliğinizi artırmak ve sistem performansını maksimize etmek için özel olarak tasarlanmış **açık kaynaklı** bir araç setidir. Ağır sistem programlarına ihtiyaç duymadan, modern bir arayüz ile bilgisayarınızın kontrolünü tamamen elinize alın.
 
 <img src="https://raw.githubusercontent.com/obteknoloji/u-toolbox/refs/heads/main/preview.png">
+
+## 📥 Kurulum
+
+### 🚀 Windows Package Manager (winget) ile Kurulum (Önerilen)
+Komut İstemi (CMD) veya PowerShell üzerinden tek komutla hızlıca kurabilirsiniz:
+
+```powershell
+winget install obteknoloji.UToolbox
+```
+
+> **Mevcut sürümü güncellemek için:**
+> ```powershell
+> winget upgrade obteknoloji.UToolbox
+> ```
+
+### 📦 Manuel Kurulum (.exe)
+En son sürüm kurulum dosyasını doğrudan [Releases](https://github.com/obteknoloji/u-toolbox/releases/latest) sayfasından `u-toolbox-setup-X.X.X.exe` olarak indirip çalıştırabilirsiniz.
 
 ## Öne Çıkan Özellikler
 
@@ -51,7 +71,7 @@
 - **Tam Çoklu Dil Desteği:** Türkçe ve İngilizce dil seçenekleri arasında anında dinamik geçiş.
 - **Dahili Güncelleme Denetleyicisi:** Yeni sürümleri doğrudan uygulama içinden kontrol edin ve güncelleyin.
 ---
-## Geliştirme ve Kurulum
+## 💻 Geliştirme ve Kaynak Koddan Derleme
 Projeyi kendi bilgisayarınızda çalıştırmak veya geliştirmeye katkıda bulunmak için aşağıdaki adımları izleyin.
 ### Gereksinimler
 - [Node.js](https://nodejs.org/) (Sürüm 18+ önerilir)
