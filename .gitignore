@@ -27,4 +27,5 @@ out/*
 release/*
 backup/
 *.bak
-dev-app-update.yml
+dev-app-update.yml
+RELEASE_NOTES.md

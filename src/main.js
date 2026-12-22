@@ -1,10 +1,34 @@
 // main.js - Vanilla JS Logic for UI
+import '@fontsource/outfit/300.css';
+import '@fontsource/outfit/400.css';
+import '@fontsource/outfit/500.css';
+import '@fontsource/outfit/600.css';
+import '@fontsource/outfit/700.css';
 import '@fortawesome/fontawesome-free/css/all.min.css';
 
 window.mainViewForwardStack = [];
 const t = (key) => (window.appTranslations && window.appTranslations[key]) ? window.appTranslations[key] : key;
 let currentDictionary = {};
 let currentLang = localStorage.getItem('appLang') || (navigator.language.startsWith('tr') ? 'tr' : 'en');
+window.currentLang = currentLang;
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeJsonParse(raw, fallback) {
+  try {
+    return raw ? JSON.parse(raw) : fallback;
+  } catch (e) {
+    return fallback;
+  }
+}
 
 async function applyLang(lang) {
   try {
@@ -44,6 +68,7 @@ async function applyLang(lang) {
 
     document.documentElement.lang = lang;
     currentLang = lang;
+    window.currentLang = lang;
     localStorage.setItem('appLang', lang);
 
     // Update Main process dictionary for menus and native elements
@@ -52,11 +77,14 @@ async function applyLang(lang) {
     }
 
     // Refresh dynamic texts that evaluate on state changes
-    if (typeof refreshStats === 'function') refreshStats();
+    if (typeof window.refreshStats === 'function') window.refreshStats();
+    if (typeof window.updateDnsCurrentDisplay === 'function') window.updateDnsCurrentDisplay();
   } catch (error) {
     console.error("Localization loading failed:", error);
   }
 }
+window.applyLang = applyLang;
+window.applyTranslations = () => applyLang(currentLang);
 
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -118,18 +146,19 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let icon = '<i class="fa-solid fa-circle-info"></i>';
     if (type === 'success') icon = '<i class="fa-solid fa-circle-check"></i>';
-    if (type === 'error') icon = '<i class="fa-solid fa-circle-xmark"></i>';
+    else if (type === 'error') icon = '<i class="fa-solid fa-circle-xmark"></i>';
+    else if (type === 'warning') icon = '<i class="fa-solid fa-triangle-exclamation"></i>';
 
     // Translate and replace placeholders
     let translatedMsg = getT(message, ...args);
 
-    toast.innerHTML = `<span>${icon}</span> <span>${translatedMsg}</span>`;
+    toast.innerHTML = `<span>${icon}</span> <span>${escapeHtml(translatedMsg)}</span>`;
     toastContainer.appendChild(toast);
 
     setTimeout(() => {
+      toast.style.transition = 'opacity 0.3s ease, transform 0.3s ease';
       toast.style.opacity = '0';
       toast.style.transform = 'translateY(10px)';
-      toast.style.transition = 'none';
       setTimeout(() => toast.remove(), 300);
     }, 3000);
   }
@@ -187,42 +216,55 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                   `;
 
-          window.electronAPI.getHardwareInfo().then(hw => {
-            localStorage.setItem('hwCache', JSON.stringify(hw));
-            renderHwHTML(hw, getLbl);
-          }).catch(e => console.error("HW fetch fail", e));
+          const executeHwFetch = () => {
+            window.electronAPI.getHardwareInfo().then(hw => {
+              localStorage.setItem('hwCache', JSON.stringify(hw));
+              renderHwHTML(hw, getLbl);
+            }).catch(e => console.error("HW fetch fail", e));
+          };
+
+          if (!forceReload) {
+            // Defer initial WMI query slightly so window compositing and DWM settle smoothly
+            setTimeout(executeHwFetch, 350);
+          } else {
+            executeHwFetch();
+          }
         } else {
           renderHwHTML(JSON.parse(cached), getLbl);
         }
       }
 
       function renderHwHTML(hardware, getLbl) {
+        const safeMb = escapeHtml(hardware.mb || getLbl('msg_hw_unknown', 'Unknown'));
+        const safeCpu = escapeHtml(hardware.cpu || getLbl('msg_hw_unknown', 'Unknown'));
+        const safeRam = escapeHtml(hardware.ram || getLbl('msg_hw_unknown', 'Unknown'));
         let html = `
                 <div class="hw-card">
                   <div class="hw-icon"><i class="fa-solid fa-network-wired"></i></div>
                   <div class="hw-details">
                     <span class="hw-label" data-i18n="dash_hw_mb">${getLbl('dash_hw_mb', 'Motherboard')}</span>
-                    <span class="hw-value" title="${hardware.mb || getLbl('msg_hw_unknown', 'Unknown')}">${hardware.mb || getLbl('msg_hw_unknown', 'Unknown')}</span>
+                    <span class="hw-value" title="${safeMb}">${safeMb}</span>
                   </div>
                 </div>
                 <div class="hw-card">
                   <div class="hw-icon"><i class="fa-solid fa-microchip"></i></div>
                   <div class="hw-details">
                     <span class="hw-label" data-i18n="dash_hw_cpu">${getLbl('dash_hw_cpu', 'Processor')}</span>
-                    <span class="hw-value" title="${hardware.cpu || getLbl('msg_hw_unknown', 'Unknown')}">${hardware.cpu || getLbl('msg_hw_unknown', 'Unknown')}</span>
+                    <span class="hw-value" title="${safeCpu}">${safeCpu}</span>
                   </div>
                 </div>
               `;
 
         if (hardware.gpus) {
           hardware.gpus.forEach(gpu => {
+            const safeGpu = escapeHtml(gpu.name || getLbl('msg_hw_unknown', 'Unknown'));
             html += `
                 <div class="hw-card">
                   <div class="hw-icon"><i class="fa-solid fa-gamepad"></i></div>
                   ${gpu.vramGB && gpu.vramGB > 0 ? `<div class="hw-badge">${gpu.vramGB} GB</div>` : ''}
                   <div class="hw-details">
                     <span class="hw-label" data-i18n="dash_hw_gpu">${getLbl('dash_hw_gpu', 'Graphics')}</span>
-                    <span class="hw-value" title="${gpu.name || getLbl('msg_hw_unknown', 'Unknown')}">${gpu.name || getLbl('msg_hw_unknown', 'Unknown')}</span>
+                    <span class="hw-value" title="${safeGpu}">${safeGpu}</span>
                   </div>
                 </div>
             `;
@@ -235,8 +277,8 @@ document.addEventListener('DOMContentLoaded', () => {
                   ${hardware.totalRamGB ? `<div class="hw-badge">${hardware.totalRamGB} GB</div>` : ''}
                   <div class="hw-details">
                     <span class="hw-label" data-i18n="dash_hw_ram">${getLbl('dash_hw_ram', 'Memory')}</span>
-                    <span class="hw-value" title="${hardware.ram || getLbl('msg_hw_unknown', 'Unknown')}">
-                      ${hardware.ram || getLbl('msg_hw_unknown', 'Unknown')} 
+                    <span class="hw-value" title="${safeRam}">
+                      ${safeRam} 
                       ${hardware.ramSlots ? `<span style="font-size:0.9em; opacity:0.8;">(<span id="hw-ram-slots">${hardware.ramSlots}</span> <span data-i18n="dash_slot">${getLbl('dash_slot', 'Slot')}</span>)</span>` : ''}
                     </span>
                   </div>
@@ -325,6 +367,7 @@ document.addEventListener('DOMContentLoaded', () => {
         uptimeTick++;
       } catch (e) { }
     }
+    window.refreshStats = refreshStats;
     
     // Switch olaylarında anında güncellenmesi için event listener ekle
     document.querySelectorAll('.nav-links li').forEach(link => {
@@ -532,7 +575,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (btnClear) btnClear.disabled = true;
       return;
     }
-    const history = JSON.parse(historyStr);
+    const history = safeJsonParse(historyStr, []);
     if (history.length === 0) {
       listDiv.classList.add('hidden');
       emptyDiv.classList.remove('hidden');
@@ -568,8 +611,8 @@ document.addEventListener('DOMContentLoaded', () => {
     };
 
     const fallbackNames = {
-      user_temp: currentLang === 'en' ? 'User Temp Files' : 'Kullanc Geici Dosyalar',
-      win_temp: currentLang === 'en' ? 'Windows Temp Files' : 'Windows Geici Dosyalar',
+      user_temp: currentLang === 'en' ? 'User Temp Files' : 'Kullanıcı Geçici Dosyaları',
+      win_temp: currentLang === 'en' ? 'Windows Temp Files' : 'Windows Geçici Dosyaları',
       win_update: currentLang === 'en' ? 'Windows Update Cache' : 'Windows Gncelleme nbellei',
       prefetch: currentLang === 'en' ? 'Prefetch Traces' : 'Prefetch zleri',
       win_logs: currentLang === 'en' ? 'Windows Log Files' : 'Windows Gnlk Dosyalar',
@@ -578,7 +621,7 @@ document.addEventListener('DOMContentLoaded', () => {
       thumb_cache: currentLang === 'en' ? 'Thumbnail Cache' : 'Kk Resim nbellei',
       defender: currentLang === 'en' ? 'Defender Scan Cache' : 'Defender Virs nbellei',
       wer: currentLang === 'en' ? 'Windows Error Reports' : 'Windows Hata Raporlar',
-      inet_cache: currentLang === 'en' ? 'Temporary Internet Files' : 'Geici nternet Dosyalar',
+      inet_cache: currentLang === 'en' ? 'Temporary Internet Files' : 'Geçici İnternet Dosyaları',
       dx_cache: currentLang === 'en' ? 'DirectX Shader Cache' : 'DirectX Glgelendirici nbellei',
       recycle_bin: currentLang === 'en' ? 'Recycle Bin' : 'Geri Dnm Kutusu',
       app_brave: 'Brave nbellek',
@@ -634,8 +677,8 @@ document.addEventListener('DOMContentLoaded', () => {
   let junkSizesData = {};
 
   const systemItemsDef = [
-    { id: 'user_temp', nameKey: 'chk_temp_u', defaultName: 'Geici Dosyalar (Kullanc)', sub: '%TEMP%', defaultChecked: false },
-    { id: 'win_temp', nameKey: 'chk_temp_w', defaultName: 'Geici Dosyalar (Windows)', sub: 'C:\\Windows\\Temp', defaultChecked: false },
+    { id: 'user_temp', nameKey: 'chk_temp_u', defaultName: 'Geçici Dosyalar (Kullanıcı)', sub: '%TEMP%', defaultChecked: false },
+    { id: 'win_temp', nameKey: 'chk_temp_w', defaultName: 'Geçici Dosyalar (Windows)', sub: 'C:\\Windows\\Temp', defaultChecked: false },
     { id: 'win_update', nameKey: 'chk_upd', defaultName: 'Windows Gncelleme nbellei', sub: 'C:\\Windows\\SoftwareDistribution\\Download', defaultChecked: false },
     { id: 'prefetch', nameKey: 'chk_pref', defaultName: 'Prefetch zleri', sub: 'C:\\Windows\\Prefetch', defaultChecked: false },
     { id: 'win_logs', nameKey: 'chk_logs', defaultName: 'Windows Gnlk Dosyalar', sub: 'C:\\Windows\\Logs & Panther', defaultChecked: false },
@@ -644,7 +687,7 @@ document.addEventListener('DOMContentLoaded', () => {
     { id: 'thumb_cache', nameKey: 'chk_thumb', defaultName: 'Kk Resim nbellei', sub: '%LOCALAPPDATA%\\Explorer', defaultChecked: false },
     { id: 'defender', nameKey: 'chk_def', defaultName: 'Microsoft Defender nbellei', sub: 'ProgramData\\Defender', defaultChecked: false },
     { id: 'wer', nameKey: 'chk_wer', defaultName: 'Windows Hata Raporlar', sub: 'ProgramData\\Windows\\WER', defaultChecked: false },
-    { id: 'inet_cache', nameKey: 'chk_inet', defaultName: 'Geici nternet Dosyalar', sub: 'INetCache & WebCache', defaultChecked: false },
+    { id: 'inet_cache', nameKey: 'chk_inet', defaultName: 'Geçici İnternet Dosyaları', sub: 'INetCache & WebCache', defaultChecked: false },
     { id: 'dx_cache', nameKey: 'chk_dx', defaultName: 'DirectX Shader nbellei', sub: 'D3DSCache / shader cache', defaultChecked: false },
     { id: 'recycle_bin', nameKey: 'chk_recycle_bin', defaultName: 'Geri Dnm Kutusu', sub: 'C:\\$Recycle.Bin', defaultChecked: false }
   ];
@@ -861,10 +904,10 @@ document.addEventListener('DOMContentLoaded', () => {
           appsContainer.innerHTML = '';
           const detectedApps = res.apps || [];
           if (detectedApps.length === 0) {
-            const noAppsMsg = currentDictionary.clean_no_apps_found || 'Desteklenen tarayc uygulamas bulunamad.';
+            const noAppsMsg = currentDictionary.clean_no_apps_found || 'Desteklenen tarayıcı uygulaması bulunamadı.';
             appsContainer.innerHTML = `<div style="color:var(--text-muted); font-size:14px; padding:12px; grid-column: 1 / -1; text-align:center;">${noAppsMsg}</div>`;
           } else {
-            const subText = currentDictionary.clean_browser_sub || (currentLang === 'en' ? 'Browser cache and temporary files' : 'Tarayc nbellek ve geici dosyalar');
+            const subText = currentDictionary.clean_browser_sub || (currentLang === 'en' ? 'Browser cache and temporary files' : 'Tarayıcı önbellek ve geçici dosyaları');
             detectedApps.forEach(app => {
               const label = document.createElement('label');
               label.className = 'clean-card';
@@ -894,10 +937,10 @@ document.addEventListener('DOMContentLoaded', () => {
         updateAllCleanSizes();
       } else {
         if (sysContainer) {
-          sysContainer.innerHTML = '<div style="color:var(--text-muted); font-size:14px; padding:12px; grid-column: 1 / -1; text-align:center;">Hata olutu.</div>';
+          sysContainer.innerHTML = '<div style="color:var(--text-muted); font-size:14px; padding:12px; grid-column: 1 / -1; text-align:center;">Hata oluştu.</div>';
         }
         if (appsContainer) {
-          const noAppsMsg = currentDictionary.clean_no_apps_found || 'Desteklenen tarayc uygulamas bulunamad.';
+          const noAppsMsg = currentDictionary.clean_no_apps_found || 'Desteklenen tarayıcı uygulaması bulunamadı.';
           appsContainer.innerHTML = `<div style="color:var(--text-muted); font-size:14px; padding:12px; grid-column: 1 / -1; text-align:center;">${noAppsMsg}</div>`;
         }
         junkSizesData = {};
@@ -906,37 +949,44 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
+  if (window.electronAPI && window.electronAPI.onCleanProgress) {
+    window.electronAPI.onCleanProgress((val) => {
+      progressFill.style.width = val + '%';
+      progressText.innerText = val + '%';
+    });
+  }
+
   document.getElementById('btn-start-clean').addEventListener('click', async () => {
-    const checkboxes = document.querySelectorAll('#clean-page-options input[type="checkbox"]:checked');
-    const targets = Array.from(checkboxes).map(c => c.value);
+    const checkboxes = document.querySelectorAll('#clean-page-options input[type="checkbox"]:not(.group-master-checkbox):checked');
+    const targets = Array.from(checkboxes).map(c => c.value).filter(v => v && v !== 'on');
     if (targets.length === 0) return showToast('msg_no_selection', 'error');
 
     if (window.electronAPI) {
       cleanOptions.classList.add('hidden');
       cleanProgress.classList.remove('hidden');
 
-      window.electronAPI.onCleanProgress((val) => {
-        progressFill.style.width = val + '%';
-        progressText.innerText = val + '%';
-      });
+      try {
+        const res = await window.electronAPI.cleanJunk(targets);
 
-      const res = await window.electronAPI.cleanJunk(targets);
+        setTimeout(() => {
+          cleanOptions.classList.remove('hidden');
+          cleanProgress.classList.add('hidden');
 
-      setTimeout(() => {
+          showToast(res.message, res.success ? 'success' : 'error', res.freed);
+          if (res.success) {
+            const history = safeJsonParse(localStorage.getItem('cleanHistory'), []);
+            history.push({ date: new Date().toLocaleString(), mb: res.freed, targets });
+            localStorage.setItem('cleanHistory', JSON.stringify(history));
+            
+            // Refresh sizes in the UI
+            loadJunkSizes();
+          }
+        }, 700);
+      } catch (err) {
         cleanOptions.classList.remove('hidden');
         cleanProgress.classList.add('hidden');
-
-        showToast(res.message, res.success ? 'success' : 'error', res.freed);
-        if (res.success) {
-          const historyStr = localStorage.getItem('cleanHistory') || '[]';
-          const history = JSON.parse(historyStr);
-          history.push({ date: new Date().toLocaleString(), mb: res.freed, targets });
-          localStorage.setItem('cleanHistory', JSON.stringify(history));
-          
-          // Refresh sizes in the UI
-          loadJunkSizes();
-        }
-      }, 700);
+        showToast('Hata: ' + err.message, 'error');
+      }
     } else {
       showToast('Electron API bulunamadı.', 'error');
     }
@@ -1029,10 +1079,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function loadAutoRamSettings() {
     if (chkAutoRamPercent) chkAutoRamPercent.checked = localStorage.getItem('autoRamPercentEnabled') === 'true';
-    if (valAutoRamPercent) valAutoRamPercent.value = localStorage.getItem('autoRamPercentValue') || '85';
+    if (valAutoRamPercent) {
+      const savedPct = parseInt(localStorage.getItem('autoRamPercentValue'), 10);
+      valAutoRamPercent.value = String(Number.isFinite(savedPct) ? Math.max(50, Math.min(99, savedPct)) : 85);
+    }
     
     if (chkAutoRamTimer) chkAutoRamTimer.checked = localStorage.getItem('autoRamTimerEnabled') === 'true';
-    if (valAutoRamTimer) valAutoRamTimer.value = localStorage.getItem('autoRamTimerValue') || '30';
+    if (valAutoRamTimer) {
+      const savedTimer = parseInt(localStorage.getItem('autoRamTimerValue'), 10);
+      valAutoRamTimer.value = String(Number.isFinite(savedTimer) ? Math.max(1, Math.min(999, savedTimer)) : 30);
+    }
     if (unitAutoRamTimer) unitAutoRamTimer.value = localStorage.getItem('autoRamTimerUnit') || 'min';
 
     if (chkAutoRamNotify) chkAutoRamNotify.checked = localStorage.getItem('autoRamNotifyEnabled') === 'true';
@@ -1040,16 +1096,34 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function saveAutoRamSettings() {
     if (chkAutoRamPercent) localStorage.setItem('autoRamPercentEnabled', chkAutoRamPercent.checked);
-    if (valAutoRamPercent) localStorage.setItem('autoRamPercentValue', valAutoRamPercent.value);
+    if (valAutoRamPercent) {
+      const pct = Math.max(50, Math.min(99, parseInt(valAutoRamPercent.value, 10) || 85));
+      valAutoRamPercent.value = String(pct);
+      localStorage.setItem('autoRamPercentValue', String(pct));
+    }
     
     if (chkAutoRamTimer) localStorage.setItem('autoRamTimerEnabled', chkAutoRamTimer.checked);
-    if (valAutoRamTimer) localStorage.setItem('autoRamTimerValue', valAutoRamTimer.value);
+    if (valAutoRamTimer) {
+      const tVal = Math.max(1, Math.min(999, parseInt(valAutoRamTimer.value, 10) || 1));
+      valAutoRamTimer.value = String(tVal);
+      localStorage.setItem('autoRamTimerValue', String(tVal));
+    }
     if (unitAutoRamTimer) localStorage.setItem('autoRamTimerUnit', unitAutoRamTimer.value);
 
     if (chkAutoRamNotify) localStorage.setItem('autoRamNotifyEnabled', chkAutoRamNotify.checked);
     
     startAutoRamWatchdog();
   }
+
+  [valAutoRamPercent, valAutoRamTimer].forEach(inputEl => {
+    if (!inputEl) return;
+    inputEl.addEventListener('keydown', (e) => {
+      if (['-', '+', 'e', 'E', '.', ','].includes(e.key)) {
+        e.preventDefault();
+      }
+    });
+    inputEl.addEventListener('blur', saveAutoRamSettings);
+  });
 
   [chkAutoRamPercent, valAutoRamPercent, chkAutoRamTimer, valAutoRamTimer, unitAutoRamTimer, chkAutoRamNotify].forEach(el => {
     if (el) el.addEventListener('change', saveAutoRamSettings);
@@ -1084,10 +1158,10 @@ document.addEventListener('DOMContentLoaded', () => {
     if (autoRamTimerInterval) clearInterval(autoRamTimerInterval);
 
     const percentEnabled = localStorage.getItem('autoRamPercentEnabled') === 'true';
-    const percentValue = parseInt(localStorage.getItem('autoRamPercentValue')) || 85;
+    const percentValue = Math.max(50, Math.min(99, parseInt(localStorage.getItem('autoRamPercentValue'), 10) || 85));
 
     const timerEnabled = localStorage.getItem('autoRamTimerEnabled') === 'true';
-    const timerValue = parseInt(localStorage.getItem('autoRamTimerValue')) || 30;
+    const timerValue = Math.max(1, parseInt(localStorage.getItem('autoRamTimerValue'), 10) || 30);
     const timerUnit = localStorage.getItem('autoRamTimerUnit') || 'min';
 
     if (percentEnabled && window.electronAPI) {
@@ -1159,6 +1233,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (window.electronAPI && window.electronAPI.onRamProgress) {
+    window.electronAPI.onRamProgress((val) => {
+      const pFill = document.getElementById('ram-progress-fill');
+      const pText = document.getElementById('ram-progress-text');
+      if (pFill) pFill.style.width = val + '%';
+      if (pText) pText.innerText = val + '%';
+    });
+  }
+
   document.getElementById('btn-start-ram-clean').addEventListener('click', async () => {
     document.getElementById('ram-page-options').classList.add('hidden');
     document.getElementById('ram-page-progress').classList.remove('hidden');
@@ -1169,10 +1252,6 @@ document.addEventListener('DOMContentLoaded', () => {
     pFill.style.width = '0%'; pText.innerText = '0%';
 
     if (window.electronAPI) {
-      window.electronAPI.onRamProgress((val) => {
-        pFill.style.width = val + '%';
-        pText.innerText = val + '%';
-      });
 
       // Helper for smart memory formatting
       const formatMemorySize = (mb) => {
@@ -1239,7 +1318,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (btnFreeRam) btnFreeRam.click();
   }
 
-  if (window.electronAPI) {
+  if (window.electronAPI && window.electronAPI.onOpenRamOptimizer) {
     window.electronAPI.onOpenRamOptimizer(() => {
       handleOpenRamOptimizer();
     });
@@ -1352,12 +1431,28 @@ document.addEventListener('DOMContentLoaded', () => {
         const leftPct = (startSec / totalSec) * 100;
         const widthPct = ((endSec - startSec) / totalSec) * 100;
 
-        const timeOpts = { hour: '2-digit', minute: '2-digit', hour12: false };
+        const timeOpts = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
         const timeRangeStr = b.start.toLocaleTimeString([], timeOpts) + ' - ' +
           b.end.toLocaleTimeString([], timeOpts);
 
+        const blockDurationSec = Math.max(0, Math.round(endSec - startSec));
+        const bHrs = Math.floor(blockDurationSec / 3600);
+        const bMins = Math.floor((blockDurationSec % 3600) / 60);
+        const bSecs = blockDurationSec % 60;
+        const isTr = (window.currentLang || '').startsWith('tr') || !window.currentLang;
+
+        let parts = [];
+        if (bHrs > 0) parts.push(isTr ? `${bHrs} saat` : `${bHrs} hr`);
+        if (bMins > 0) parts.push(isTr ? `${bMins} dakika` : `${bMins} min`);
+        if (bSecs > 0) parts.push(isTr ? `${bSecs} saniye` : `${bSecs} sec`);
+
+        let durationText = parts.length > 0 ? parts.join(' ') : (isTr ? '0 saniye' : '0 sec');
+
         rowHtml += `<div class="gantt-bar" style="left: ${leftPct}%; width: ${widthPct}%;">
-                            <div class="gantt-tooltip">${timeRangeStr}</div>
+                            <div class="gantt-tooltip">
+                              <div class="gantt-tooltip-range"><i class="fa-regular fa-clock" style="font-size: 10px; opacity: 0.85;"></i><span>${timeRangeStr}</span></div>
+                              <div class="gantt-tooltip-duration">${durationText}</div>
+                            </div>
                           </div>`;
       }
 
@@ -1375,20 +1470,54 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       const tHrs = Math.floor(totalSeconds / 3600);
       const tMins = Math.floor((totalSeconds % 3600) / 60);
-      const totalStr = `${String(tHrs).padStart(2, '0')}:${String(tMins).padStart(2, '0')}`;
 
       const avgSeconds = totalSeconds / sortedDays.length;
       const aHrs = Math.floor(avgSeconds / 3600);
       const aMins = Math.floor((avgSeconds % 3600) / 60);
-      const avgStr = `${String(aHrs).padStart(2, '0')}:${String(aMins).padStart(2, '0')}`;
 
-      const totalLbl = window.currentLang === 'en' ? 'Total Uptime (Last 1 Month)' : 'Toplam Açık Süre (Son 1 Ay)';
-      const avgLbl = window.currentLang === 'en' ? 'Daily Average' : 'Günlük Ortalama Süre';
+      const isTr = (window.currentLang || '').startsWith('tr') || !window.currentLang;
+      const formatDuration = (hours, minutes) => {
+        if (isTr) {
+          if (hours > 0 && minutes > 0) return `${hours} saat ${minutes} dakika`;
+          if (hours > 0) return `${hours} saat`;
+          return `${minutes} dakika`;
+        } else {
+          const hrUnit = hours === 1 ? 'hour' : 'hours';
+          const minUnit = minutes === 1 ? 'min' : 'mins';
+          if (hours > 0 && minutes > 0) return `${hours} ${hrUnit} ${minutes} ${minUnit}`;
+          if (hours > 0) return `${hours} ${hrUnit}`;
+          return `${minutes} ${minUnit}`;
+        }
+      };
+
+      const totalFormatted = formatDuration(tHrs, tMins);
+      const avgFormatted = formatDuration(aHrs, aMins);
+
+      const rawTotalTitle = (currentDictionary && currentDictionary.pc_history_total_title) || (isTr ? 'Toplam Açık Süre (Son 1 Ay)' : 'Total Uptime (Last 1 Month)');
+      const rawAvgTitle = (currentDictionary && currentDictionary.pc_history_avg_title) || (isTr ? 'Günlük Ortalama Süre' : 'Daily Average');
+      const cleanTotalTitle = rawTotalTitle.replace(/:$/, '').trim();
+      const cleanAvgTitle = rawAvgTitle.replace(/:$/, '').trim();
 
       html += `
-            <div class="gantt-footer" style="text-align: right; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--panel-border); display: flex; flex-direction: column; gap: 8px;">
-                <div style="font-size: 14px; color: var(--text-muted);"><span style="color:var(--text-main); font-weight:600;">${totalLbl}:</span> ${totalStr}</div>
-                <div style="font-size: 14px; color: var(--text-muted);"><span style="color:var(--text-main); font-weight:600;">${avgLbl}:</span> ${avgStr}</div>
+            <div class="gantt-footer">
+                <div class="gantt-stat-card">
+                    <div class="gantt-stat-icon total">
+                        <i class="fa-solid fa-hourglass-half"></i>
+                    </div>
+                    <div class="gantt-stat-content">
+                        <div class="gantt-stat-label">${cleanTotalTitle}</div>
+                        <div class="gantt-stat-value">${totalFormatted}</div>
+                    </div>
+                </div>
+                <div class="gantt-stat-card">
+                    <div class="gantt-stat-icon avg">
+                        <i class="fa-solid fa-chart-line"></i>
+                    </div>
+                    <div class="gantt-stat-content">
+                        <div class="gantt-stat-label">${cleanAvgTitle}</div>
+                        <div class="gantt-stat-value">${avgFormatted}</div>
+                    </div>
+                </div>
             </div>
           `;
     }
@@ -1396,12 +1525,6 @@ document.addEventListener('DOMContentLoaded', () => {
     container.innerHTML = html;
     loading.style.display = 'none';
     content.classList.remove('hidden');
-
-    // Translate footer labels if they were hardcoded in loop
-    const totalLblEl = container.querySelector('.gantt-footer div:first-child span');
-    const avgLblEl = container.querySelector('.gantt-footer div:last-child span');
-    if (totalLblEl) totalLblEl.innerText = currentDictionary.pc_history_total_title || 'Total:';
-    if (avgLblEl) avgLblEl.innerText = currentDictionary.pc_history_avg_title || 'Average:';
   }
 
   // --- Shutdown Scheduler Logic ---
@@ -1439,7 +1562,7 @@ document.addEventListener('DOMContentLoaded', () => {
     tabSmart.classList.remove('active'); tabSmart.style.borderBottomColor = 'transparent'; tabSmart.style.color = 'var(--text-muted)';
     paneRel.classList.remove('hidden'); paneAbs.classList.add('hidden'); paneSmart.classList.add('hidden');
     const btnSpan = document.querySelector('#btn-set-shutdown span');
-    if (btnSpan) btnSpan.textContent = window.appTranslations?.btn_shut_s || 'Zamanlamay Balat';
+    if (btnSpan) btnSpan.textContent = window.appTranslations?.btn_shut_s || 'Zamanlamayı Başlat';
   });
 
   tabAbs.addEventListener('click', () => {
@@ -1448,7 +1571,7 @@ document.addEventListener('DOMContentLoaded', () => {
     tabSmart.classList.remove('active'); tabSmart.style.borderBottomColor = 'transparent'; tabSmart.style.color = 'var(--text-muted)';
     paneAbs.classList.remove('hidden'); paneRel.classList.add('hidden'); paneSmart.classList.add('hidden');
     const btnSpan = document.querySelector('#btn-set-shutdown span');
-    if (btnSpan) btnSpan.textContent = window.appTranslations?.btn_shut_s || 'Zamanlamay Balat';
+    if (btnSpan) btnSpan.textContent = window.appTranslations?.btn_shut_s || 'Zamanlamayı Başlat';
   });
 
   tabSmart.addEventListener('click', () => {
@@ -1457,11 +1580,59 @@ document.addEventListener('DOMContentLoaded', () => {
     tabAbs.classList.remove('active'); tabAbs.style.borderBottomColor = 'transparent'; tabAbs.style.color = 'var(--text-muted)';
     paneSmart.classList.remove('hidden'); paneRel.classList.add('hidden'); paneAbs.classList.add('hidden');
     const btnSpan = document.querySelector('#btn-set-shutdown span');
-    if (btnSpan) btnSpan.textContent = window.appTranslations?.btn_shut_smart || 'Akll Kapatmay Balat';
+    if (btnSpan) btnSpan.textContent = window.appTranslations?.btn_shut_smart || 'Akıllı Kapatmayı Başlat';
   });
 
+  function formatMmSs(totalSec) {
+    const s = Math.max(0, Math.floor(totalSec));
+    const mins = Math.floor(s / 60);
+    const secs = s % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  // Smart Shutdown input guards (block negative/scientific characters)
+  ['shut-smart-mb', 'shut-smart-dur', 'shut-smart-delay'].forEach(inputId => {
+    const el = document.getElementById(inputId);
+    if (!el) return;
+    el.addEventListener('keydown', (e) => {
+      const blocked = inputId === 'shut-smart-mb' ? ['-', '+', 'e', 'E'] : ['-', '+', 'e', 'E', '.', ','];
+      if (blocked.includes(e.key)) e.preventDefault();
+    });
+    el.addEventListener('blur', () => {
+      if (inputId === 'shut-smart-mb') {
+        const v = parseFloat(el.value);
+        el.value = String(Number.isFinite(v) && v >= 0.1 ? v : 0.1);
+      } else if (inputId === 'shut-smart-dur') {
+        const v = parseInt(el.value, 10);
+        el.value = String(Number.isFinite(v) ? Math.max(1, Math.min(1440, v)) : 5);
+      } else if (inputId === 'shut-smart-delay') {
+        const v = parseInt(el.value, 10);
+        el.value = String(Number.isFinite(v) ? Math.max(0, Math.min(1440, v)) : 1);
+      }
+    });
+  });
+
+  if (window.electronAPI && window.electronAPI.onSmartShutdownUpdate) {
+    window.electronAPI.onSmartShutdownUpdate((data) => {
+      if (!data) return;
+      if (data.triggered && data.triggerTime) {
+        localStorage.setItem('shutdownActive', String(data.triggerTime));
+        checkShutdownState();
+        return;
+      }
+      const speedEl = document.getElementById('smart-live-speed');
+      const timerEl = document.getElementById('smart-live-timer');
+      if (speedEl && typeof data.currentMBs === 'number') {
+        speedEl.textContent = `${data.currentMBs.toFixed(2)} MB/s`;
+      }
+      if (timerEl && typeof data.lowSpeedCounter === 'number' && typeof data.requiredSeconds === 'number') {
+        timerEl.textContent = `${formatMmSs(data.lowSpeedCounter)} / ${formatMmSs(data.requiredSeconds)}`;
+      }
+    });
+  }
+
   async function checkShutdownState() {
-    const activeState = localStorage.getItem('shutdownActive');
+    let activeState = localStorage.getItem('shutdownActive');
     const setupView = document.getElementById('shutdown-setup-view');
     const activeView = document.getElementById('shutdown-active-view');
 
@@ -1472,26 +1643,42 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if (activeState === 'smart') {
       if (window.electronAPI && window.electronAPI.getSmartShutdownStatus) {
-        const isActive = await window.electronAPI.getSmartShutdownStatus();
-        if (!isActive) {
-           localStorage.removeItem('shutdownActive');
-           setupView.classList.remove('hidden');
-           activeView.classList.add('hidden');
-           return;
+        const status = await window.electronAPI.getSmartShutdownStatus();
+        if (status && status.triggered && status.triggerTime) {
+          activeState = String(status.triggerTime);
+          localStorage.setItem('shutdownActive', activeState);
+          // Fall through to real countdown UI so Cancel button remains available!
+        } else if (!status || (!status.watching && status !== true)) {
+          localStorage.removeItem('shutdownActive');
+          setupView.classList.remove('hidden');
+          activeView.classList.add('hidden');
+          return;
         }
       }
-      setupView.classList.add('hidden');
-      activeView.classList.remove('hidden');
-      activeView.querySelector('#shut-active-text').innerHTML = `
-          <div style="font-size: 15px; color: var(--text-muted); margin-bottom: 24px; line-height: 1.6;">
-            ${currentDictionary.shut_smart_active_desc || 'İndirme hızınız belirlenen şartların altına düştüğünde bilgisayarınız otomatik olarak kapatılacaktır.'}
-          </div>
-          <div style="background: rgba(46, 213, 115, 0.1); border: 1px solid rgba(46, 213, 115, 0.2); padding: 10px 20px; border-radius: 100px; font-size: 14px; font-weight: 600; color: #2ed573; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 15px rgba(46, 213, 115, 0.1);">
-            <i class="fa-solid fa-bolt" style=""></i>
-            ${currentDictionary.shut_smart_active_title || 'Akıllı İndirme Bekçisi Çalışıyor'}
-          </div>
-        `;
-      return;
+      if (activeState === 'smart') {
+        setupView.classList.add('hidden');
+        activeView.classList.remove('hidden');
+        const speedLbl = (currentDictionary && currentDictionary['shut_smart_live_speed']) || 'Anlık Hız';
+        const timerLbl = (currentDictionary && currentDictionary['shut_smart_low_timer']) || 'Düşük Hız Süresi';
+        activeView.querySelector('#shut-active-text').innerHTML = `
+            <div style="font-size: 15px; color: var(--text-muted); margin-bottom: 18px; line-height: 1.6;">
+              ${currentDictionary.shut_smart_active_desc || 'İndirme hızınız belirlenen şartların altına düştüğünde bilgisayarınız otomatik olarak kapatılacaktır.'}
+            </div>
+            <div style="background: rgba(46, 213, 115, 0.1); border: 1px solid rgba(46, 213, 115, 0.2); padding: 10px 20px; border-radius: 100px; font-size: 14px; font-weight: 600; color: #2ed573; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 15px rgba(46, 213, 115, 0.1); margin-bottom: 16px;">
+              <i class="fa-solid fa-bolt"></i>
+              ${currentDictionary.shut_smart_active_title || 'Akıllı İndirme Bekçisi Çalışıyor'}
+            </div>
+            <div style="display:flex; gap:14px; justify-content:center; flex-wrap:wrap; font-size:13px; color:var(--text-muted);">
+              <span style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); padding:6px 14px; border-radius:8px;">
+                ${escapeHtml(speedLbl)}: <strong id="smart-live-speed" style="color:var(--primary);">-- MB/s</strong>
+              </span>
+              <span style="background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); padding:6px 14px; border-radius:8px;">
+                ${escapeHtml(timerLbl)}: <strong id="smart-live-timer" style="color:var(--text-main);">00:00</strong>
+              </span>
+            </div>
+          `;
+        return;
+      }
     }
 
     if (activeState && parseInt(activeState) > Date.now()) {
@@ -1558,11 +1745,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   document.getElementById('btn-set-shutdown').addEventListener('click', async () => {
     if (!paneSmart.classList.contains('hidden')) {
-      const mbThreshold = parseFloat(document.getElementById('shut-smart-mb').value) || 0;
-      const durationMin = parseInt(document.getElementById('shut-smart-dur').value) || 0;
-      const delayMin = parseInt(document.getElementById('shut-smart-delay').value) || 0;
+      const mbThreshold = parseFloat(document.getElementById('shut-smart-mb').value);
+      const durationMin = parseInt(document.getElementById('shut-smart-dur').value, 10);
+      const delayMin = parseInt(document.getElementById('shut-smart-delay').value, 10);
       
-      if (mbThreshold < 0 || durationMin <= 0) return showToast('Lütfen geçerli değerler girin.', 'error');
+      if (!Number.isFinite(mbThreshold) || mbThreshold < 0.1 || !Number.isFinite(durationMin) || durationMin < 1 || !Number.isFinite(delayMin) || delayMin < 0) {
+        return showToast('Lütfen geçerli değerler girin (Hız en az 0.1 MB/s, süre en az 1 dk olmalıdır).', 'error');
+      }
       
       if (window.electronAPI) {
         const res = await window.electronAPI.scheduleSmartShutdown(mbThreshold, durationMin, delayMin);
@@ -1633,12 +1822,16 @@ document.addEventListener('DOMContentLoaded', () => {
         btnCreateRestore.innerHTML = currentDictionary.msg_creating_restore || '...';
         btnCreateRestore.disabled = true;
 
-        showToast('msg_uac_info', 'info');
-        const res = await window.electronAPI.createRestorePoint();
-
-        showToast(res.message, res.success ? 'success' : 'error');
-        btnCreateRestore.innerHTML = originalText;
-        btnCreateRestore.disabled = false;
+        try {
+          showToast('msg_uac_info', 'info');
+          const res = await window.electronAPI.createRestorePoint();
+          showToast(res.message, res.success ? 'success' : 'error');
+        } catch (err) {
+          showToast('Hata: ' + err.message, 'error');
+        } finally {
+          btnCreateRestore.innerHTML = originalText;
+          btnCreateRestore.disabled = false;
+        }
       } else {
         showToast('msg_api_not_found', 'error');
       }
@@ -1650,7 +1843,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const isHidden = restoreHelpContent.classList.contains('hidden');
       if (isHidden) {
         restoreHelpContent.classList.remove('hidden');
-        restoreHelpIcon.innerText = '▼';
+        restoreHelpIcon.innerText = '▲';
       } else {
         restoreHelpContent.classList.add('hidden');
         restoreHelpIcon.innerText = '▼';
@@ -1816,7 +2009,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (window.electronAPI) {
     window.electronAPI.onShredProgress((data) => {
       // Switch view on first progress if not already there
-      if (!subViewShredProgress.classList.contains('active')) {
+      if (!subViewShredProgress.classList.contains('active-sub')) {
         openSub(subViewShredProgress);
         // Also close the warning subview if it's open
         closeSub(subViewShredWarning);
@@ -1908,9 +2101,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const dateBadge = `<span class="dl-badge"><i class="fa-regular fa-clock" style="color:#ff9f43;"></i> <span>${dateStr}</span></span>`;
 
+        const safeKey = escapeHtml(key);
         div.innerHTML = `
           <div style="flex: 1; min-width: 0; margin-right: 16px;">
-            <div style="font-weight: 600; font-size: 16px; margin-bottom: 6px;">${key}</div>
+            <div style="font-weight: 600; font-size: 16px; margin-bottom: 6px;">${safeKey}</div>
             <div class="dl-badges-container">
               ${iconBadge}
               ${monitorBadge}
@@ -1918,8 +2112,8 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-shrink: 0;">
-            <button class="btn btn-primary btn-restore-layout" data-name="${key}" style="padding:8px 16px; font-size:13px; background:var(--primary); border:none;" data-i18n="dl_restore_btn">Yükle</button>
-            <button class="btn btn-danger btn-delete-layout" data-name="${key}" style="padding:8px 16px; font-size:13px;" data-i18n="dl_delete_btn">Sil</button>
+            <button class="btn btn-primary btn-restore-layout" data-name="${safeKey}" style="padding:8px 16px; font-size:13px; background:var(--primary); border:none;" data-i18n="dl_restore_btn">Yükle</button>
+            <button class="btn btn-danger btn-delete-layout" data-name="${safeKey}" style="padding:8px 16px; font-size:13px;" data-i18n="dl_delete_btn">Sil</button>
           </div>
         `;
         desktopLayoutList.appendChild(div);
@@ -1929,16 +2123,21 @@ document.addEventListener('DOMContentLoaded', () => {
 
       document.querySelectorAll('.btn-restore-layout').forEach(btn => {
         btn.addEventListener('click', async (e) => {
-          const name = e.target.getAttribute('data-name');
-          e.target.innerHTML = '<i class="fa-solid fa-hourglass-half"></i>';
-          e.target.disabled = true;
-          const res = await window.electronAPI.restoreDesktopLayout(name);
-          e.target.disabled = false;
-          if (res.success) {
-            showToast('Düzen başarıyla yüklendi!');
-            refreshDesktopLayouts();
-          } else {
-            showToast('Hata: ' + res.message, 'error');
+          const targetBtn = e.currentTarget;
+          const name = targetBtn.getAttribute('data-name');
+          targetBtn.innerHTML = '<i class="fa-solid fa-hourglass-half"></i>';
+          targetBtn.disabled = true;
+          try {
+            const res = await window.electronAPI.restoreDesktopLayout(name);
+            if (res.success) {
+              showToast('Düzen başarıyla yüklendi!');
+            } else {
+              showToast('Hata: ' + res.message, 'error');
+            }
+          } catch (err) {
+            showToast('Hata: ' + err.message, 'error');
+          } finally {
+            targetBtn.disabled = false;
             refreshDesktopLayouts();
           }
         });
@@ -1946,18 +2145,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
       document.querySelectorAll('.btn-delete-layout').forEach(btn => {
         btn.addEventListener('click', async (e) => {
-          const name = e.target.getAttribute('data-name');
-          const res = await window.electronAPI.deleteDesktopLayout(name);
-          if (res.success) {
-            showToast('Düzen silindi.');
-            refreshDesktopLayouts();
-          } else {
-            showToast('Hata: ' + res.message, 'error');
+          const name = e.currentTarget.getAttribute('data-name');
+          try {
+            const res = await window.electronAPI.deleteDesktopLayout(name);
+            if (res.success) {
+              showToast('Düzen silindi.');
+              refreshDesktopLayouts();
+            } else {
+              showToast('Hata: ' + res.message, 'error');
+            }
+          } catch (err) {
+            showToast('Hata: ' + err.message, 'error');
           }
         });
       });
     } catch (e) {
-      desktopLayoutList.innerHTML = '<div style="color:red; text-align:center;">' + e.message + '</div>';
+      desktopLayoutList.innerHTML = '<div style="color:red; text-align:center;">' + escapeHtml(e.message) + '</div>';
     }
   }
 
@@ -1971,15 +2174,20 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!window.electronAPI) return;
       btnSaveDesktopLayout.innerHTML = '<i class="fa-solid fa-hourglass-half"></i>';
       btnSaveDesktopLayout.disabled = true;
-      const res = await window.electronAPI.saveDesktopLayout(name);
-      btnSaveDesktopLayout.innerText = currentDictionary['dl_save_btn'] || 'Mevcut Düzeni Kaydet';
-      btnSaveDesktopLayout.disabled = false;
-      if (res.success) {
-        showToast('Masaüstü düzeni kaydedildi!');
-        desktopLayoutNameInput.value = '';
-        refreshDesktopLayouts();
-      } else {
-        showToast('Hata: ' + res.message, 'error');
+      try {
+        const res = await window.electronAPI.saveDesktopLayout(name);
+        if (res.success) {
+          showToast('Masaüstü düzeni kaydedildi!');
+          desktopLayoutNameInput.value = '';
+          refreshDesktopLayouts();
+        } else {
+          showToast('Hata: ' + res.message, 'error');
+        }
+      } catch (err) {
+        showToast('Hata: ' + err.message, 'error');
+      } finally {
+        btnSaveDesktopLayout.innerText = currentDictionary['dl_save_btn'] || 'Mevcut Düzeni Kaydet';
+        btnSaveDesktopLayout.disabled = false;
       }
     });
   }
@@ -2227,19 +2435,19 @@ document.addEventListener('DOMContentLoaded', () => {
     fcProgressPercent.innerText = '0%';
     fcStatusIndicator.style.background = '#eba334';
     fcStatusText.innerText = (typeof currentDictionary !== 'undefined' && currentDictionary['fc_status_compressing']) ? currentDictionary['fc_status_compressing'] : 'Compressing...';
-    
-    if (window.electronAPI) {
-      window.electronAPI.onFcProgress((data) => {
-        if (fcTotalFiles > 0) {
-          let percent = Math.min(100, Math.round((data.processedFiles / fcTotalFiles) * 100));
-          fcProgressBar.style.width = `${percent}%`;
-          fcProgressPercent.innerText = `${percent}%`;
-        }
-      });
-    }
   }
 
-  function endFcProgress(success, message) {
+  if (window.electronAPI && window.electronAPI.onFcProgress) {
+    window.electronAPI.onFcProgress((data) => {
+      if (fcTotalFiles > 0) {
+        let percent = Math.min(100, Math.round((data.processedFiles / fcTotalFiles) * 100));
+        fcProgressBar.style.width = `${percent}%`;
+        fcProgressPercent.innerText = `${percent}%`;
+      }
+    });
+  }
+
+  function endFcProgress(success, message, isCompress = true) {
     btnFcCompress.disabled = false;
     btnFcUncompress.disabled = false;
     btnFcSelectFolder.disabled = false;
@@ -2253,19 +2461,25 @@ document.addEventListener('DOMContentLoaded', () => {
       
       // Re-analyze after completion
       if (fcCurrentFolder) {
+        const targetFolder = fcCurrentFolder;
         setTimeout(async () => {
-          await selectFolderFromQueue(fcQueue.find(f => f.path === fcCurrentFolder));
-          let history = JSON.parse(localStorage.getItem('fcHistory') || '[]');
-          history.push({
-             path: fcCurrentFolder,
-             originalSize: fcUncompressedSize.innerText,
-             compressedSize: fcCompressedSize ? fcCompressedSize.innerText : '-',
-             savings: fcSavingsPercent ? fcSavingsPercent.innerText : '',
-             algorithm: fcCurrentMode,
-             date: new Date().toLocaleString()
-          });
-          localStorage.setItem('fcHistory', JSON.stringify(history));
-          if(typeof renderFcHistory === 'function') renderFcHistory();
+          const foundFolder = fcQueue.find(f => f.path === targetFolder);
+          if (foundFolder) {
+            await selectFolderFromQueue(foundFolder);
+          }
+          if (isCompress) {
+            const history = safeJsonParse(localStorage.getItem('fcHistory'), []);
+            history.push({
+               path: targetFolder,
+               originalSize: fcUncompressedSize.innerText,
+               compressedSize: fcCompressedSize ? fcCompressedSize.innerText : '-',
+               savings: fcSavingsPercent ? fcSavingsPercent.innerText : '',
+               algorithm: fcCurrentMode,
+               date: new Date().toLocaleString()
+            });
+            localStorage.setItem('fcHistory', JSON.stringify(history));
+            if (typeof renderFcHistory === 'function') renderFcHistory();
+          }
         }, 500);
       }
     } else {
@@ -2279,8 +2493,12 @@ document.addEventListener('DOMContentLoaded', () => {
     btnFcCompress.addEventListener('click', async () => {
       if (!fcCurrentFolder || !window.electronAPI) return;
       startFcProgress();
-      const res = await window.electronAPI.fcCompressFolder(fcCurrentFolder, fcCurrentMode, false);
-      endFcProgress(res.success, res.message);
+      try {
+        const res = await window.electronAPI.fcCompressFolder(fcCurrentFolder, fcCurrentMode, false);
+        endFcProgress(res.success, res.message, true);
+      } catch (err) {
+        endFcProgress(false, err.message, true);
+      }
     });
   }
 
@@ -2289,8 +2507,12 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!fcCurrentFolder || !window.electronAPI) return;
       startFcProgress();
       fcStatusText.innerText = (typeof currentDictionary !== 'undefined' && currentDictionary['fc_status_uncompressing']) ? currentDictionary['fc_status_uncompressing'] : 'Uncompressing...';
-      const res = await window.electronAPI.fcUncompressFolder(fcCurrentFolder);
-      endFcProgress(res.success, res.message);
+      try {
+        const res = await window.electronAPI.fcUncompressFolder(fcCurrentFolder);
+        endFcProgress(res.success, res.message, false);
+      } catch (err) {
+        endFcProgress(false, err.message, false);
+      }
     });
   }
 
@@ -2313,7 +2535,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     btnClearFcHistory.addEventListener('click', () => {
-      const history = JSON.parse(localStorage.getItem('fcHistory') || '[]');
+      const history = safeJsonParse(localStorage.getItem('fcHistory'), []);
       if (history.length === 0) return;
       localStorage.removeItem('fcHistory');
       renderFcHistory();
@@ -2323,7 +2545,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function renderFcHistory() {
     if (!fcHistoryList) return;
-    const history = JSON.parse(localStorage.getItem('fcHistory') || '[]');
+    const history = safeJsonParse(localStorage.getItem('fcHistory'), []);
     fcHistoryList.innerHTML = '';
     
     if (history.length === 0) {
@@ -2350,14 +2572,17 @@ document.addEventListener('DOMContentLoaded', () => {
       const tAlgo = (typeof currentDictionary !== 'undefined' && currentDictionary['fc_history_algorithm']) ? currentDictionary['fc_history_algorithm'] : 'Algoritma';
       const tDate = (typeof currentDictionary !== 'undefined' && currentDictionary['fc_history_date']) ? currentDictionary['fc_history_date'] : 'Tarih';
 
+      const safePath = escapeHtml(item.path);
+      const safeDate = escapeHtml(item.date);
+      const safeAlgo = escapeHtml(item.algorithm);
       card.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:flex-start;">
           <div style="flex:1; overflow:hidden;">
-            <h3 style="margin:0; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${item.path}">${item.path}</h3>
-            <span style="font-size:12px; color:var(--text-muted);">${tDate}: ${item.date}</span>
+            <h3 style="margin:0; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${safePath}">${safePath}</h3>
+            <span style="font-size:12px; color:var(--text-muted);">${tDate}: ${safeDate}</span>
           </div>
           <div style="background:rgba(0,136,255,0.1); color:var(--primary); padding:4px 12px; border-radius:20px; font-size:12px; font-weight:600;">
-            ${tAlgo}: ${item.algorithm}
+            ${tAlgo}: ${safeAlgo}
           </div>
         </div>
         <div style="display:flex; gap:24px; margin-top:8px; border-top:1px solid rgba(255,255,255,0.05); padding-top:12px;">
@@ -2497,28 +2722,41 @@ document.addEventListener('DOMContentLoaded', () => {
         displayTrigger += ` (${task.startTime.substring(0, 5)})`;
       }
 
+      const safeDisplayName = escapeHtml(task.taskName.replace(/^UToolbox_/, ''));
+      const safeTaskNameAttr = escapeHtml(task.taskName);
+      const safeNextRun = escapeHtml(task.nextRunTime);
+      const safeStatus = escapeHtml(displayStatus);
+      const safeTrigger = escapeHtml(displayTrigger);
+      const safeRunCmd = escapeHtml(task.taskToRun);
+
       html += `
         <div style="display:flex; justify-content:space-between; align-items:center; background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.05); border-radius:8px; padding:16px;">
           <div>
-            <div style="font-weight:600; font-size:15px; color:var(--text-main); margin-bottom:6px;">${task.taskName.replace(/^UToolbox_/, '')}</div>
+            <div style="font-weight:600; font-size:15px; color:var(--text-main); margin-bottom:6px;">${safeDisplayName}</div>
             <div style="font-size:13px; color:var(--text-muted); margin-bottom:4px;">
-              <span style="color:var(--primary); font-weight:500;" data-i18n="ts_next_run">${getT('ts_next_run', 'Sonraki Çalışma:')}</span> ${task.nextRunTime}
+              <span style="color:var(--primary); font-weight:500;" data-i18n="ts_next_run">${getT('ts_next_run', 'Sonraki Çalışma:')}</span> ${safeNextRun}
               <span style="margin: 0 6px;">|</span> 
-              <span style="color:#00f2fe; font-weight:500;" data-i18n="ts_status">${getT('ts_status', 'Durum:')}</span> ${displayStatus}
-              ${displayTrigger ? `<span style="margin: 0 6px;">|</span> <span style="color:#00f2fe; font-weight:500;" data-i18n="ts_trigger_label">${getT('ts_trigger_label', 'Tetikleyici:')}</span> ${displayTrigger}` : ''}
+              <span style="color:#00f2fe; font-weight:500;" data-i18n="ts_status">${getT('ts_status', 'Durum:')}</span> ${safeStatus}
+              ${safeTrigger ? `<span style="margin: 0 6px;">|</span> <span style="color:#00f2fe; font-weight:500;" data-i18n="ts_trigger_label">${getT('ts_trigger_label', 'Tetikleyici:')}</span> ${safeTrigger}` : ''}
             </div>
-            <div style="font-size:12px; color:var(--text-muted); font-family:monospace; background:rgba(0,0,0,0.2); padding:4px 8px; border-radius:4px; margin-top:6px; display:inline-block; max-width:500px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${task.taskToRun.replace(/"/g, '&quot;')}">
-              ${task.taskToRun}
+            <div style="font-size:12px; color:var(--text-muted); font-family:monospace; background:rgba(0,0,0,0.2); padding:4px 8px; border-radius:4px; margin-top:6px; display:inline-block; max-width:500px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" title="${safeRunCmd}">
+              ${safeRunCmd}
             </div>
           </div>
           <div style="display:flex; gap:8px;">
-            <button class="btn btn-secondary" style="font-size:12px; padding:6px 12px; white-space:nowrap;" onclick="runTsTask('${task.taskName}')" data-i18n="ts_btn_run_now">${getT('ts_btn_run_now', 'Şimdi Çalıştır')}</button>
-            <button class="btn btn-danger" style="font-size:12px; padding:6px 12px; white-space:nowrap;" onclick="deleteTsTask('${task.taskName}')" data-i18n="ts_btn_delete">${getT('ts_btn_delete', 'Sil')}</button>
+            <button class="btn btn-secondary btn-ts-run" style="font-size:12px; padding:6px 12px; white-space:nowrap;" data-task="${safeTaskNameAttr}" data-i18n="ts_btn_run_now">${getT('ts_btn_run_now', 'Şimdi Çalıştır')}</button>
+            <button class="btn btn-danger btn-ts-delete" style="font-size:12px; padding:6px 12px; white-space:nowrap;" data-task="${safeTaskNameAttr}" data-i18n="ts_btn_delete">${getT('ts_btn_delete', 'Sil')}</button>
           </div>
         </div>
       `;
     }
     listContainer.innerHTML = html;
+    listContainer.querySelectorAll('.btn-ts-run').forEach(btn => {
+      btn.addEventListener('click', () => window.runTsTask(btn.getAttribute('data-task')));
+    });
+    listContainer.querySelectorAll('.btn-ts-delete').forEach(btn => {
+      btn.addEventListener('click', () => window.deleteTsTask(btn.getAttribute('data-task')));
+    });
   }
 
   // --- Quick App Installer (Winget) ---
@@ -2535,6 +2773,8 @@ document.addEventListener('DOMContentLoaded', () => {
     { id: 'Brave.Brave', name: 'Brave', category: 'cat_browsers', match: ['Brave.Brave', 'Brave-Browser', 'BraveSoftware'] },
     { id: 'Opera.Opera', name: 'Opera', category: 'cat_browsers', match: ['Opera.Opera', 'Opera Stable', 'Opera GX'] },
     { id: 'VivaldiTechnologies.Vivaldi', name: 'Vivaldi', category: 'cat_browsers', match: ['VivaldiTechnologies.Vivaldi', 'Vivaldi'] },
+    { id: 'Zen-Team.Zen-Browser', name: 'Zen Browser', category: 'cat_browsers', match: ['Zen-Team.Zen-Browser', 'Zen Browser', 'zen.exe'] },
+    { id: 'ImputNet.Helium', name: 'Helium', category: 'cat_browsers', match: ['ImputNet.Helium', 'Helium'] },
     
     { id: 'Discord.Discord', name: 'Discord', category: 'cat_social', match: ['Discord.Discord', 'Discord'] },
     { id: 'Zoom.Zoom', name: 'Zoom', category: 'cat_social', match: ['Zoom.Zoom', 'Zoom Workplace', 'Zoom Cloud Meetings'] },
@@ -2798,7 +3038,11 @@ document.addEventListener('DOMContentLoaded', () => {
         text = `[ERROR] Failed to install ${appName}: ${error}`;
       }
       
-      qiProgressLog.innerHTML += `<div style="color:${color}; margin-top:4px;">${text}</div>`;
+      const logLine = document.createElement('div');
+      logLine.style.color = color;
+      logLine.style.marginTop = '4px';
+      logLine.textContent = text;
+      qiProgressLog.appendChild(logLine);
       qiProgressLog.scrollTop = qiProgressLog.scrollHeight;
     });
   }
@@ -2847,7 +3091,7 @@ document.addEventListener('DOMContentLoaded', () => {
           btnUpdaterAction.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i><span class="i18n-text">${defaultBtnText}</span>`;
           if (updaterStatusText) {
             const prefix = (currentDictionary && currentDictionary['updater_version_prefix']) || 'Sürüm:';
-            updaterStatusText.innerHTML = `<span>${prefix}</span> <span id="updater-version-number">v${window.appVersion || '0.0.6'}</span>`;
+            updaterStatusText.innerHTML = `<span>${prefix}</span> <span id="updater-version-number">v${window.appVersion || '0.0.7'}</span>`;
           }
           const errDetail = res?.error ? ((currentDictionary && currentDictionary['updater_error_toast']) ? currentDictionary['updater_error_toast'].replace('{error}', res.error) : `Güncelleme hatası: ${res.error}`) : ((currentDictionary && currentDictionary['updater_error']) || 'Güncelleme denetlenemedi.');
           showToast(errDetail, 'error');
@@ -2859,7 +3103,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btnUpdaterAction.innerHTML = `<i class="fa-solid fa-arrows-rotate"></i><span class="i18n-text">${defaultBtnText}</span>`;
         if (updaterStatusText) {
           const prefix = (currentDictionary && currentDictionary['updater_version_prefix']) || 'Sürüm:';
-          updaterStatusText.innerHTML = `<span>${prefix}</span> <span id="updater-version-number">v${window.appVersion || '0.0.6'}</span>`;
+          updaterStatusText.innerHTML = `<span>${prefix}</span> <span id="updater-version-number">v${window.appVersion || '0.0.7'}</span>`;
         }
         showToast('Hata: ' + (err.message || err), 'error');
       }
@@ -2877,7 +3121,7 @@ document.addEventListener('DOMContentLoaded', () => {
           
           if (updaterStatusText) {
             const upToDateText = (currentDictionary && currentDictionary['updater_up_to_date_toast']) || 'Uygulamanız güncel!';
-            updaterStatusText.innerHTML = `<span style="color: var(--success, #00cc99);"><i class="fa-solid fa-circle-check" style="margin-right: 4px;"></i>${upToDateText}</span> <span style="color:var(--text-muted); font-size:12px;">(v${window.appVersion || '0.0.6'})</span>`;
+            updaterStatusText.innerHTML = `<span style="color: var(--success, #00cc99);"><i class="fa-solid fa-circle-check" style="margin-right: 4px;"></i>${upToDateText}</span> <span style="color:var(--text-muted); font-size:12px;">(v${window.appVersion || '0.0.7'})</span>`;
           }
           showToast((currentDictionary && currentDictionary['updater_up_to_date_toast']) || 'Uygulamanız güncel!', 'success');
         } else if (event.type === 'update-available') {
@@ -2929,7 +3173,7 @@ document.addEventListener('DOMContentLoaded', () => {
           if (updaterProgressContainer) updaterProgressContainer.classList.add('hidden');
           if (updaterStatusText) {
             const prefix = (currentDictionary && currentDictionary['updater_version_prefix']) || 'Sürüm:';
-            updaterStatusText.innerHTML = `<span>${prefix}</span> <span id="updater-version-number">v${window.appVersion || '0.0.6'}</span>`;
+            updaterStatusText.innerHTML = `<span>${prefix}</span> <span id="updater-version-number">v${window.appVersion || '0.0.7'}</span>`;
           }
           const errMsg = (currentDictionary && currentDictionary['updater_error_toast'])
             ? currentDictionary['updater_error_toast'].replace('{error}', event.error || '')
@@ -2958,5 +3202,1472 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     }
   });
-});
 
+  // -------------------------------------------------------------
+  // Smart DNS Benchmark & Switcher Logic
+  // -------------------------------------------------------------
+  const btnOpenDnsBenchmark = document.getElementById('btn-open-dns-benchmark');
+  const btnBackDnsBenchmark = document.getElementById('btn-back-dns-benchmark');
+  const subviewDnsBenchmark = document.getElementById('subview-dns-benchmark');
+
+  const dnsActiveAdapterName = document.getElementById('dns-active-adapter-name');
+  const dnsCurrentVal = document.getElementById('dns-current-val');
+  const btnStartDnsRace = document.getElementById('btn-start-dns-race');
+  const btnResetDhcpDns = document.getElementById('btn-reset-dhcp-dns');
+  const btnFlushDnsCache = document.getElementById('btn-flush-dns-cache');
+  const dnsStatusMessage = document.getElementById('dns-status-message');
+  const dnsTestingSpinner = document.getElementById('dns-testing-spinner');
+  const dnsProvidersContainer = document.getElementById('dns-providers-container');
+
+  let currentNetworkInfo = null;
+  let isDnsRaceRunning = false;
+
+  const DNS_INFO_CACHE_KEY = 'dns_network_info_cache';
+  try {
+    const cachedDns = localStorage.getItem(DNS_INFO_CACHE_KEY);
+    if (cachedDns) {
+      currentNetworkInfo = JSON.parse(cachedDns);
+      if (dnsActiveAdapterName && currentNetworkInfo.adapterName) {
+        dnsActiveAdapterName.innerText = `${currentNetworkInfo.adapterName} (${currentNetworkInfo.adapterDesc || ''})`;
+      }
+    }
+  } catch (e) {}
+
+  const DEFAULT_PROVIDERS_UI = [
+    {
+      id: 'cloudflare',
+      name: 'Cloudflare DNS',
+      primary: '1.1.1.1',
+      secondary: '1.0.0.1',
+      tagTr: 'Ultra Hızlı • Gizlilik Odaklı',
+      tagEn: 'Ultra Fast • Privacy Focused',
+      icon: 'fa-bolt',
+      color: '#f6821f'
+    },
+    {
+      id: 'google',
+      name: 'Google Public DNS',
+      primary: '8.8.8.8',
+      secondary: '8.8.4.4',
+      tagTr: 'Küresel Ağ • Yüksek Güvenilirlik',
+      tagEn: 'Global Network • High Reliability',
+      icon: 'fa-globe',
+      color: '#4285f4'
+    },
+    {
+      id: 'quad9',
+      name: 'Quad9 Security DNS',
+      primary: '9.9.9.9',
+      secondary: '149.112.112.112',
+      tagTr: 'Zararlı Yazılım & Oltalama Koruması',
+      tagEn: 'Malware & Phishing Protection',
+      icon: 'fa-shield-halved',
+      color: '#eb144c'
+    },
+    {
+      id: 'adguard',
+      name: 'AdGuard DNS',
+      primary: '94.140.14.14',
+      secondary: '94.140.15.15',
+      tagTr: 'Reklam & İzleyici Engelleyici',
+      tagEn: 'Ad & Tracker Blocker',
+      icon: 'fa-ban',
+      color: '#68bc71'
+    },
+    {
+      id: 'opendns',
+      name: 'OpenDNS (Cisco)',
+      primary: '208.67.222.222',
+      secondary: '208.67.220.220',
+      tagTr: 'Cisco Altyapısı • Güvenli & Hızlı',
+      tagEn: 'Cisco Umbrella • Secure & Fast',
+      icon: 'fa-network-wired',
+      color: '#ff7700'
+    },
+    {
+      id: 'controld',
+      name: 'Control D',
+      primary: '76.76.2.0',
+      secondary: '76.76.10.0',
+      tagTr: 'Kötü Amaçlı Yazılım Filtreleme',
+      tagEn: 'Malware & Threat Blocker',
+      icon: 'fa-lock',
+      color: '#00d2d3'
+    },
+    {
+      id: 'yandex',
+      name: 'Yandex DNS (Standart)',
+      nameEn: 'Yandex DNS (Standard)',
+      primary: '77.88.8.8',
+      secondary: '77.88.8.1',
+      tagTr: 'Hızlı & Kararlı • DNSSEC Korumalı',
+      tagEn: 'Fast & Reliable • DNSSEC Protected',
+      icon: 'fa-globe',
+      color: '#ff3333'
+    }
+  ];
+
+  let lastBenchmarkResults = null;
+
+  function isProviderActive(p) {
+    if (!currentNetworkInfo || currentNetworkInfo.isDhcp === true) return false;
+    const dnsList = currentNetworkInfo.currentDns || [];
+    if (!dnsList[0] || dnsList[0] !== p.primary) return false;
+    if (p.secondary && dnsList[1] && dnsList[1] !== p.secondary) return false;
+    return true;
+  }
+
+  function updateDnsCurrentDisplay() {
+    if (!dnsCurrentVal) return;
+    const dhcpLabel = (currentDictionary && currentDictionary['dns_dhcp_active']) || 'Otomatik (DHCP)';
+    if (currentNetworkInfo && currentNetworkInfo.currentDns && currentNetworkInfo.currentDns.length > 0) {
+      const dnsList = currentNetworkInfo.currentDns;
+      if (currentNetworkInfo.isDhcp === true) {
+        dnsCurrentVal.innerHTML = `<span style="color:var(--text-main); font-weight:700; margin-right:6px;">${escapeHtml(dhcpLabel)}</span><span style="color:var(--primary); font-weight:600;">${escapeHtml(dnsList.join(' • '))}</span>`;
+        return;
+      }
+      const matched = DEFAULT_PROVIDERS_UI.find(p => isProviderActive(p));
+      const isEn = (typeof currentLang !== 'undefined' ? currentLang : window.currentLang) === 'en';
+      if (matched) {
+        const providerName = (isEn && matched.nameEn) ? matched.nameEn : matched.name;
+        dnsCurrentVal.innerHTML = `<span style="color:var(--text-main); font-weight:700; margin-right:6px;">${escapeHtml(providerName)}</span><span style="color:var(--primary); font-weight:600;">${escapeHtml(dnsList.join(' • '))}</span>`;
+      } else {
+        const isPrivateIp = dnsList.some(ip => /^192\.168\./.test(ip) || /^10\./.test(ip) || /^172\.(1[6-9]|2[0-9]|3[0-1])\./.test(ip));
+        if (isPrivateIp) {
+          dnsCurrentVal.innerHTML = `<span style="color:var(--text-main); font-weight:700; margin-right:6px;">${escapeHtml(dhcpLabel)}</span><span style="color:var(--primary); font-weight:600;">${escapeHtml(dnsList.join(' • '))}</span>`;
+        } else {
+          dnsCurrentVal.innerText = dnsList.join(' • ');
+        }
+      }
+    } else {
+      dnsCurrentVal.innerText = dhcpLabel;
+    }
+  }
+  window.updateDnsCurrentDisplay = updateDnsCurrentDisplay;
+
+  async function loadDnsNetworkInfo() {
+    if (!window.electronAPI || !window.electronAPI.dnsGetNetworkInfo) return;
+    try {
+      const info = await window.electronAPI.dnsGetNetworkInfo();
+      if (info.success) {
+        currentNetworkInfo = info;
+        try {
+          localStorage.setItem(DNS_INFO_CACHE_KEY, JSON.stringify(info));
+        } catch (e) {}
+        if (dnsActiveAdapterName) {
+          dnsActiveAdapterName.innerText = `${info.adapterName} (${info.adapterDesc || ''})`;
+        }
+        updateDnsCurrentDisplay();
+      } else {
+        if (dnsActiveAdapterName) dnsActiveAdapterName.innerText = 'Aktif bağdaştırıcı bulunamadı';
+      }
+    } catch (e) {
+      console.error('DNS Network info error:', e);
+    }
+    if (lastBenchmarkResults) {
+      renderBenchmarkResults(lastBenchmarkResults);
+    } else {
+      renderInitialDnsCards();
+    }
+  }
+
+  function renderInitialDnsCards() {
+    if (!dnsProvidersContainer) return;
+    const isEn = window.currentLang === 'en';
+    const currentPrimary = currentNetworkInfo && currentNetworkInfo.currentDns && currentNetworkInfo.currentDns[0];
+
+    let html = '';
+    for (const p of DEFAULT_PROVIDERS_UI) {
+      const isCurrentActive = isProviderActive(p);
+      const displayName = (isEn && p.nameEn) ? p.nameEn : p.name;
+      const tagText = isEn ? p.tagEn : p.tagTr;
+      const activeBadge = isCurrentActive 
+        ? `<span class="badge-active"><i class="fa-solid fa-check"></i> ${(currentDictionary && currentDictionary['dns_applied_badge']) || 'Aktif'}</span>` 
+        : '';
+      const applyBtnHtml = isCurrentActive
+        ? `<button class="btn btn-secondary" disabled style="opacity:0.6; padding:8px 16px; font-size:13px; font-weight:600;"><i class="fa-solid fa-check"></i> ${(currentDictionary && currentDictionary['dns_applied_badge']) || 'Kullanılıyor'}</button>`
+        : `<button class="btn btn-primary btn-apply-dns" data-primary="${p.primary}" data-secondary="${p.secondary}" data-name="${displayName}" style="padding:8px 18px; font-size:13px; font-weight:600;"><i class="fa-solid fa-bolt"></i> ${(currentDictionary && currentDictionary['dns_apply_btn']) || 'Uygula'}</button>`;
+
+      html += `
+        <div class="dns-card ${isCurrentActive ? 'active-dns' : ''}" id="dns-card-${p.id}">
+          <div class="dns-left">
+            <div class="dns-icon-box" style="background:${p.color}1a; color:${p.color};">
+              <i class="fa-solid ${p.icon}"></i>
+            </div>
+            <div class="dns-info">
+              <div class="dns-name-row">
+                <span class="dns-name">${displayName}</span>
+                <span class="dns-ips"><span class="dns-ip-code">${p.primary}</span>${p.secondary ? `<span class="dns-ip-dot">•</span><span class="dns-ip-code">${p.secondary}</span>` : ''}</span>
+                <div class="dns-badges">
+                  ${activeBadge}
+                </div>
+              </div>
+              <div class="dns-tag">${tagText}</div>
+            </div>
+          </div>
+          <div class="dns-middle">
+            <div class="dns-latency-val" id="dns-latency-val-${p.id}">
+              <span style="font-size:12px; color:var(--text-muted); font-weight:normal;">--</span>
+            </div>
+            <div class="dns-latency-bar-bg">
+              <div class="dns-latency-bar-fill" id="dns-bar-${p.id}" style="width:0%;"></div>
+            </div>
+          </div>
+          <div class="dns-right">
+            ${applyBtnHtml}
+          </div>
+        </div>
+      `;
+    }
+    dnsProvidersContainer.innerHTML = html;
+    bindApplyButtons();
+  }
+
+  function bindApplyButtons() {
+    if (!dnsProvidersContainer) return;
+    const applyBtns = dnsProvidersContainer.querySelectorAll('.btn-apply-dns');
+    applyBtns.forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const primary = btn.getAttribute('data-primary');
+        const secondary = btn.getAttribute('data-secondary');
+        const name = btn.getAttribute('data-name');
+        if (!currentNetworkInfo || !currentNetworkInfo.ifIndex) {
+          showToast('Aktif ağ kartı tespit edilemedi.', 'error');
+          return;
+        }
+
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+
+        try {
+          const res = await window.electronAPI.dnsApply({
+            ifIndex: currentNetworkInfo.ifIndex,
+            primaryDns: primary,
+            secondaryDns: secondary
+          });
+          if (res.success) {
+            const successMsg = (currentDictionary && currentDictionary['dns_success_applied']) || 'DNS başarıyla uygulandı!';
+            showToast(`${name}: ${successMsg}`, 'success');
+            await loadDnsNetworkInfo();
+          } else {
+            showToast(`DNS uygulanamadı: ${res.error || ''}`, 'error');
+            btn.disabled = false;
+            btn.innerHTML = `<i class="fa-solid fa-bolt"></i> ${(currentDictionary && currentDictionary['dns_apply_btn']) || 'Uygula'}`;
+          }
+        } catch (err) {
+          showToast(`Hata: ${err.message}`, 'error');
+          btn.disabled = false;
+          btn.innerHTML = `<i class="fa-solid fa-bolt"></i> ${(currentDictionary && currentDictionary['dns_apply_btn']) || 'Uygula'}`;
+        }
+      });
+    });
+  }
+
+  if (btnOpenDnsBenchmark && subviewDnsBenchmark && btnBackDnsBenchmark) {
+    btnOpenDnsBenchmark.addEventListener('click', () => {
+      openSub(subviewDnsBenchmark);
+      // Immediately render DNS cards with 0ms delay
+      if (lastBenchmarkResults) {
+        renderBenchmarkResults(lastBenchmarkResults);
+      } else {
+        renderInitialDnsCards();
+      }
+      if (currentNetworkInfo) {
+        if (dnsActiveAdapterName && currentNetworkInfo.adapterName) {
+          dnsActiveAdapterName.innerText = `${currentNetworkInfo.adapterName} (${currentNetworkInfo.adapterDesc || ''})`;
+        }
+        updateDnsCurrentDisplay();
+      }
+      loadDnsNetworkInfo();
+    });
+
+    btnBackDnsBenchmark.addEventListener('click', () => {
+      closeSub(subviewDnsBenchmark);
+    });
+  }
+
+  // Live DNS progress listener
+  if (window.electronAPI && window.electronAPI.onDnsProgress) {
+    window.electronAPI.onDnsProgress((item) => {
+      const valEl = document.getElementById(`dns-latency-val-${item.id}`);
+      const barEl = document.getElementById(`dns-bar-${item.id}`);
+      if (valEl && barEl) {
+        if (item.isTimeout) {
+          valEl.innerHTML = `<span class="latency-slow"><i class="fa-solid fa-triangle-exclamation"></i> ${(currentDictionary && currentDictionary['dns_timeout']) || 'Zaman Aşımı'}</span>`;
+          barEl.style.width = '100%';
+          barEl.style.background = '#e74c3c';
+        } else {
+          let latClass = 'latency-fast';
+          let barBg = '#2ecc71';
+          if (item.avgMs > 80) {
+            latClass = 'latency-slow';
+            barBg = '#e74c3c';
+          } else if (item.avgMs > 35) {
+            latClass = 'latency-medium';
+            barBg = '#f1c40f';
+          }
+          const barWidth = Math.min(100, Math.max(8, Math.round((item.avgMs / 150) * 100)));
+          const displayMs = typeof item.avgMs === 'number' ? (item.avgMs % 1 === 0 ? item.avgMs.toFixed(1) : item.avgMs) : item.avgMs;
+          valEl.innerHTML = `<span class="${latClass}">${displayMs} ms</span>`;
+          barEl.style.width = `${barWidth}%`;
+          barEl.style.background = barBg;
+        }
+      }
+    });
+  }
+
+  if (btnStartDnsRace) {
+    btnStartDnsRace.addEventListener('click', async () => {
+      if (isDnsRaceRunning || !window.electronAPI) return;
+      isDnsRaceRunning = true;
+      btnStartDnsRace.disabled = true;
+      btnStartDnsRace.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Test Ediliyor...</span>';
+      if (dnsTestingSpinner) dnsTestingSpinner.classList.remove('hidden');
+      if (dnsStatusMessage) {
+        dnsStatusMessage.innerText = (currentDictionary && currentDictionary['dns_race_running_hint']) || 'DNS sunucuları test ediliyor...';
+      }
+
+      DEFAULT_PROVIDERS_UI.forEach(p => {
+        const valEl = document.getElementById(`dns-latency-val-${p.id}`);
+        const barEl = document.getElementById(`dns-bar-${p.id}`);
+        if (valEl) valEl.innerHTML = `<span style="font-size:12px; color:var(--primary);"><i class="fa-solid fa-spinner fa-spin"></i> ${(currentDictionary && currentDictionary['dns_testing']) || 'Test...'}</span>`;
+        if (barEl) {
+          barEl.style.width = '10%';
+          barEl.style.background = 'var(--primary)';
+        }
+      });
+
+      try {
+        const currentDnsArray = currentNetworkInfo && currentNetworkInfo.currentDns ? currentNetworkInfo.currentDns : [];
+        const res = await window.electronAPI.dnsRunBenchmark(currentDnsArray);
+        if (res.success && res.results) {
+          renderBenchmarkResults(res.results);
+          if (dnsStatusMessage) {
+            dnsStatusMessage.innerText = (currentDictionary && currentDictionary['dns_race_finished_hint']) || 'Test tamamlandı! En hızlı DNS sunucusunu tek tıkla uygulayabilirsiniz.';
+          }
+        }
+      } catch (err) {
+        showToast(`Benchmark hatası: ${err.message}`, 'error');
+      } finally {
+        isDnsRaceRunning = false;
+        btnStartDnsRace.disabled = false;
+        btnStartDnsRace.innerHTML = `<i class="fa-solid fa-play"></i> <span>${(currentDictionary && currentDictionary['dns_start_race_btn']) || 'Yarışı Başlat'}</span>`;
+        if (dnsTestingSpinner) dnsTestingSpinner.classList.add('hidden');
+      }
+    });
+  }
+
+  function renderBenchmarkResults(results) {
+    if (!dnsProvidersContainer) return;
+    lastBenchmarkResults = results;
+    const isEn = window.currentLang === 'en';
+    const currentPrimary = currentNetworkInfo && currentNetworkInfo.currentDns && currentNetworkInfo.currentDns[0];
+    
+    const validResults = results.filter(r => !r.isTimeout);
+    const minAvgMs = validResults.length > 0 ? validResults[0].avgMs : null;
+
+    let html = '';
+    results.forEach((p) => {
+      const isFastest = minAvgMs !== null && !p.isTimeout && Math.abs(p.avgMs - minAvgMs) < 0.05;
+      const isCurrentActive = isProviderActive(p);
+      const displayName = (isEn && p.nameEn) ? p.nameEn : p.name;
+      const tagText = isEn ? p.tagEn : p.tagTr;
+
+      let fastestBadge = '';
+      if (isFastest) {
+        fastestBadge = `<span class="badge-fastest"><i class="fa-solid fa-trophy"></i> ${(currentDictionary && currentDictionary['dns_fastest_badge']) || 'EN HIZLI'}</span>`;
+      }
+
+      const activeBadge = isCurrentActive 
+        ? `<span class="badge-active"><i class="fa-solid fa-check"></i> ${(currentDictionary && currentDictionary['dns_applied_badge']) || 'Aktif'}</span>` 
+        : '';
+
+      const applyBtnHtml = isCurrentActive
+        ? `<button class="btn btn-secondary" disabled style="opacity:0.6; padding:8px 16px; font-size:13px; font-weight:600;"><i class="fa-solid fa-check"></i> ${(currentDictionary && currentDictionary['dns_applied_badge']) || 'Kullanılıyor'}</button>`
+        : `<button class="btn btn-primary btn-apply-dns" data-primary="${p.primary}" data-secondary="${p.secondary}" data-name="${displayName}" style="padding:8px 18px; font-size:13px; font-weight:600;"><i class="fa-solid fa-bolt"></i> ${(currentDictionary && currentDictionary['dns_apply_btn']) || 'Uygula'}</button>`;
+
+      let latHtml = '';
+      let barWidth = 0;
+      let barBg = '#2ecc71';
+
+      if (p.isTimeout) {
+        latHtml = `<span class="latency-slow"><i class="fa-solid fa-triangle-exclamation"></i> ${(currentDictionary && currentDictionary['dns_timeout']) || 'Zaman Aşımı'}</span>`;
+        barWidth = 100;
+        barBg = '#e74c3c';
+      } else {
+        let latClass = 'latency-fast';
+        if (p.avgMs > 80) {
+          latClass = 'latency-slow';
+          barBg = '#e74c3c';
+        } else if (p.avgMs > 35) {
+          latClass = 'latency-medium';
+          barBg = '#f1c40f';
+        }
+        barWidth = Math.min(100, Math.max(8, Math.round((p.avgMs / 150) * 100)));
+        const displayMs = typeof p.avgMs === 'number' ? (p.avgMs % 1 === 0 ? p.avgMs.toFixed(1) : p.avgMs) : p.avgMs;
+        latHtml = `<span class="${latClass}">${displayMs} ms</span>`;
+      }
+
+      html += `
+        <div class="dns-card ${isFastest ? 'fastest' : ''} ${isCurrentActive ? 'active-dns' : ''}" id="dns-card-${p.id}">
+          <div class="dns-left">
+            <div class="dns-icon-box" style="background:${p.color}1a; color:${p.color};">
+              <i class="fa-solid ${p.icon}"></i>
+            </div>
+            <div class="dns-info">
+              <div class="dns-name-row">
+                <span class="dns-name">${displayName}</span>
+                <span class="dns-ips"><span class="dns-ip-code">${p.primary}</span>${p.secondary ? `<span class="dns-ip-dot">•</span><span class="dns-ip-code">${p.secondary}</span>` : ''}</span>
+                <div class="dns-badges">
+                  ${fastestBadge}
+                  ${activeBadge}
+                </div>
+              </div>
+              <div class="dns-tag">${tagText}</div>
+            </div>
+          </div>
+          <div class="dns-middle">
+            <div class="dns-latency-val" id="dns-latency-val-${p.id}">
+              ${latHtml}
+            </div>
+            <div class="dns-latency-bar-bg">
+              <div class="dns-latency-bar-fill" id="dns-bar-${p.id}" style="width:${barWidth}%; background:${barBg};"></div>
+            </div>
+          </div>
+          <div class="dns-right">
+            ${applyBtnHtml}
+          </div>
+        </div>
+      `;
+    });
+
+    dnsProvidersContainer.innerHTML = html;
+    bindApplyButtons();
+  }
+
+  if (btnResetDhcpDns) {
+    btnResetDhcpDns.addEventListener('click', async () => {
+      if (!currentNetworkInfo || !currentNetworkInfo.ifIndex) {
+        showToast('Aktif ağ kartı tespit edilemedi.', 'error');
+        return;
+      }
+      btnResetDhcpDns.disabled = true;
+      const oldHtml = btnResetDhcpDns.innerHTML;
+      btnResetDhcpDns.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${(currentDictionary && currentDictionary['dns_resetting']) || 'Sıfırlanıyor...'}</span>`;
+      try {
+        const res = await window.electronAPI.dnsResetDhcp(currentNetworkInfo.ifIndex);
+        if (res.success) {
+          const msg = (currentDictionary && currentDictionary['dns_success_reset']) || 'DNS otomatik moda sıfırlandı!';
+          showToast(msg, 'success');
+          await loadDnsNetworkInfo();
+        } else {
+          showToast(`Sıfırlama hatası: ${res.error || ''}`, 'error');
+        }
+      } catch (err) {
+        showToast(`Hata: ${err.message}`, 'error');
+      } finally {
+        btnResetDhcpDns.disabled = false;
+        btnResetDhcpDns.innerHTML = oldHtml;
+      }
+    });
+  }
+
+  if (btnFlushDnsCache) {
+    btnFlushDnsCache.addEventListener('click', async () => {
+      btnFlushDnsCache.disabled = true;
+      const oldHtml = btnFlushDnsCache.innerHTML;
+      btnFlushDnsCache.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${(currentDictionary && currentDictionary['dns_flushing']) || 'Temizleniyor...'}</span>`;
+      try {
+        const res = await window.electronAPI.dnsFlushCache();
+        if (res.success) {
+          const msg = (currentDictionary && currentDictionary['dns_success_flushed']) || 'DNS önbelleği temizlendi!';
+          showToast(msg, 'success');
+        } else {
+          showToast(`Önbellek temizlenemedi: ${res.error || ''}`, 'error');
+        }
+      } catch (err) {
+        showToast(`Hata: ${err.message}`, 'error');
+      } finally {
+        btnFlushDnsCache.disabled = false;
+        btnFlushDnsCache.innerHTML = oldHtml;
+      }
+    });
+  }
+
+  // Pre-render DNS cards instantly so opening the subview has 0ms latency
+  renderInitialDnsCards();
+  updateDnsCurrentDisplay();
+          // =========================================================
+  // Multi-Audio Output & Synchronizer Controller (WASAPI & Hybrid Fallback)
+  // =========================================================
+  const btnOpenAudioSync = document.getElementById('btn-open-audio-sync');
+  const btnBackAudioSync = document.getElementById('btn-back-audio-sync');
+  const subviewAudioSync = document.getElementById('subview-audio-sync');
+
+  const btnToggleAudioSync = document.getElementById('btn-toggle-audio-sync');
+  const btnToggleAudioSyncText = document.getElementById('btn-toggle-audio-sync-text');
+  const btnRefreshAudioDevices = document.getElementById('btn-refresh-audio-devices');
+  const audioSyncStatusVal = document.getElementById('audio-sync-status-val');
+  const audioSyncStatusDot = document.getElementById('audio-sync-status-dot');
+  const audioDevicesContainer = document.getElementById('audio-devices-container');
+  const audioDevicesCount = document.getElementById('audio-devices-count');
+  const audioSyncMasterIcon = document.getElementById('audio-sync-master-icon');
+
+  let isAudioSyncRunning = false;
+  let audioDevicesList = [];
+  let selectedSecondaryIds = new Set();
+  let deviceVolumeMap = new Map();
+  let deviceMuteMap = new Map();
+
+  async function getAudioOutputDevices() {
+    let nativeList = [];
+    if (window.electronAPI && window.electronAPI.audioSyncGetDevices) {
+      try {
+        const res = await window.electronAPI.audioSyncGetDevices();
+        if (res && res.success && Array.isArray(res.devices) && res.devices.length > 0) {
+          nativeList = res.devices;
+        }
+      } catch (e) {
+        console.warn('Native audio bridge query warning:', e);
+      }
+    }
+
+    // Always query Web Audio as standard fallback
+    let webList = [];
+    if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
+      try {
+        const all = await navigator.mediaDevices.enumerateDevices();
+        webList = all.filter(d => d.kind === 'audiooutput');
+      } catch (e) {
+        console.warn('Web mediaDevices query warning:', e);
+      }
+    }
+
+    // If native WASAPI list succeeded, return it (sorted default first)
+    if (nativeList.length > 0) {
+      return nativeList.sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
+    }
+
+    // Fallback to Web Audio if native was empty
+    if (webList.length > 0) {
+      const fallbackList = [];
+      const seen = new Set();
+
+      webList.forEach((w, idx) => {
+        let label = (w.label || '').trim();
+        if (label.startsWith('Communications - ')) return;
+        if (label.startsWith('Default - ')) {
+          label = label.replace('Default - ', '');
+        }
+        if (!label) {
+          label = (w.deviceId === 'default' ? 'Varsayılan Ses Aygıtı' : `Ses Çıkışı ${idx + 1}`);
+        }
+
+        if (!seen.has(label)) {
+          seen.add(label);
+          fallbackList.push({
+            id: w.deviceId,
+            name: label,
+            isDefault: w.deviceId === 'default' || idx === 0,
+            volume: 100,
+            isMuted: false
+          });
+        }
+      });
+
+      return fallbackList;
+    }
+
+    return [];
+  }
+
+  function getDeviceIconAndMeta(name) {
+    const lower = (name || '').toLowerCase();
+    if (lower.includes('kulaklık') || lower.includes('headphone') || lower.includes('headset') || lower.includes('earphone')) {
+      return { icon: 'fa-headphones-simple', color: '#eb144c', bg: 'rgba(235, 20, 76, 0.12)', type: 'Kulaklık' };
+    } else if (lower.includes('hoparlör') || lower.includes('speaker') || lower.includes('realtek')) {
+      return { icon: 'fa-volume-high', color: '#00f2fe', bg: 'rgba(0, 242, 254, 0.12)', type: 'Hoparlör' };
+    } else if (lower.includes('hdmi') || lower.includes('nvidia') || lower.includes('tv') || lower.includes('monitör') || lower.includes('display') || lower.includes('vg27') || lower.includes('ultragear') || lower.includes('mp245')) {
+      return { icon: 'fa-tv', color: '#f1c40f', bg: 'rgba(241, 196, 15, 0.12)', type: 'HDMI / Ekran Ses Çıkışı' };
+    } else if (lower.includes('usb') || lower.includes('yeti')) {
+      return { icon: 'fa-microphone-lines', color: '#a55eea', bg: 'rgba(165, 94, 234, 0.12)', type: 'USB Ses Aygıtı' };
+    } else {
+      return { icon: 'fa-bullhorn', color: '#2ecc71', bg: 'rgba(46, 204, 113, 0.12)', type: 'Ses Çıkışı' };
+    }
+  }
+
+  function getVolumeIcon(vol, isMuted) {
+    if (isMuted || vol === 0) return 'fa-volume-xmark';
+    if (vol <= 35) return 'fa-volume-low';
+    if (vol <= 70) return 'fa-volume';
+    return 'fa-volume-high';
+  }
+
+  async function refreshAudioDevices() {
+    if (!audioDevicesContainer) return;
+    audioDevicesContainer.innerHTML = '<div style="text-align:center; padding:30px; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Ses aygıtları taranıyor...</div>';
+    try {
+      audioDevicesList = await getAudioOutputDevices();
+      if (audioDevicesCount) {
+        audioDevicesCount.innerText = `${audioDevicesList.length} Aygıt Bulundu`;
+      }
+      renderAudioDeviceCards();
+    } catch (err) {
+      audioDevicesContainer.innerHTML = `<div style="text-align:center; padding:30px; color:#ff4757;">Aygıtlar listelenemedi: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+
+  function renderAudioDeviceCards() {
+    if (!audioDevicesContainer) return;
+    if (!audioDevicesList || audioDevicesList.length === 0) {
+      const noDevText = (currentDictionary && currentDictionary['audio_sync_no_devices']) || 'Aktif ses çıkış aygıtı bulunamadı.';
+      audioDevicesContainer.innerHTML = `<div class="glass-panel" style="text-align:center; padding:30px; color:var(--text-muted); font-size:14px;"><i class="fa-solid fa-triangle-exclamation" style="color:#f1c40f; margin-right:8px;"></i> ${noDevText}</div>`;
+      return;
+    }
+
+    let html = '';
+    audioDevicesList.forEach((dev) => {
+      const isDefault = dev.isDefault === true;
+      if (dev.volume !== undefined && !deviceVolumeMap.has(dev.id)) {
+        deviceVolumeMap.set(dev.id, dev.volume);
+      }
+      if (dev.isMuted !== undefined && !deviceMuteMap.has(dev.id)) {
+        deviceMuteMap.set(dev.id, dev.isMuted);
+      }
+
+      const isChecked = isDefault || selectedSecondaryIds.has(dev.id);
+      const vol = deviceVolumeMap.has(dev.id) ? deviceVolumeMap.get(dev.id) : (dev.volume !== undefined ? dev.volume : 100);
+      const isMuted = deviceMuteMap.has(dev.id) ? deviceMuteMap.get(dev.id) : (dev.isMuted === true);
+      const meta = getDeviceIconAndMeta(dev.name);
+      const isStreaming = isAudioSyncRunning && (isDefault || selectedSecondaryIds.has(dev.id));
+
+      const defaultBadge = isDefault ? `<span class="badge-default-audio"><i class="fa-solid fa-star"></i> ${(currentDictionary && currentDictionary['audio_sync_default_badge']) || 'Varsayılan (Ana Çıkış)'}</span>` : '';
+      const streamBadge = `<span class="badge-streaming-audio ${isStreaming ? '' : 'hidden'}" id="badge-stream-${dev.id}"><i class="fa-solid fa-tower-broadcast fa-fade"></i> ${(currentDictionary && currentDictionary['audio_sync_live_badge']) || 'Senkronize Çalıyor'}</span>`;
+
+      html += `
+        <div class="audio-device-card ${isDefault ? 'default-device' : ''} ${isChecked ? 'selected' : ''} ${isStreaming ? 'streaming-active' : ''}" id="audio-card-${dev.id}">
+          <div class="audio-dev-left">
+            <div class="audio-dev-check">
+              <input type="checkbox" class="audio-dev-checkbox" data-id="${dev.id}" ${isDefault ? 'checked disabled title="Varsayılan aygıt sistemin ana çıkışıdır"' : (isChecked ? 'checked' : '')}>
+            </div>
+            <div class="audio-dev-icon-box" style="background:${meta.bg}; color:${meta.color};">
+              <i class="fa-solid ${meta.icon}"></i>
+            </div>
+            <div class="audio-dev-info">
+              <div class="audio-dev-name-row">
+                <span class="audio-dev-name">${escapeHtml(dev.name)}</span>
+                ${defaultBadge}
+                ${streamBadge}
+              </div>
+              <div class="audio-dev-meta">${meta.type} • ${isDefault ? 'Sistem Birincil Ses Kanalı' : 'İkincil Eşzamanlı Kanal'}</div>
+            </div>
+          </div>
+
+          <div class="audio-dev-right">
+            <div class="audio-dev-volume-group">
+              <button class="btn-audio-mute ${isMuted || vol === 0 ? 'muted' : ''}" data-id="${dev.id}" title="${isMuted || vol === 0 ? 'Sesi Aç' : 'Sessize Al'}">
+                <i class="fa-solid ${getVolumeIcon(vol, isMuted)}"></i>
+              </button>
+              <input type="range" class="audio-volume-range" style="outline:none !important; box-shadow:none !important;" data-id="${dev.id}" min="0" max="100" value="${isMuted ? 0 : vol}" title="${isDefault ? 'Ana çıkış ses seviyesi' : 'Kanal ses seviyesi'}">
+              <span class="audio-volume-val" id="vol-val-${dev.id}">${isMuted ? 0 : vol}%</span>
+            </div>
+
+            <button class="btn btn-secondary btn-dns-action btn-test-audio" data-id="${dev.id}" title="Bu çıkıştan test tonu çal">
+              <i class="fa-solid fa-play"></i> <span>${(currentDictionary && currentDictionary['audio_sync_test_sound']) || 'Test Sesi Çal'}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    });
+
+    audioDevicesContainer.innerHTML = html;
+    bindAudioCardEvents();
+  }
+
+  function bindAudioCardEvents() {
+    if (!audioDevicesContainer) return;
+
+    // Checkboxes
+    const checkboxes = audioDevicesContainer.querySelectorAll('.audio-dev-checkbox');
+    checkboxes.forEach(chk => {
+      chk.addEventListener('change', async () => {
+        const id = chk.getAttribute('data-id');
+        const card = document.getElementById(`audio-card-${id}`);
+        if (chk.checked) {
+          selectedSecondaryIds.add(id);
+          if (card) card.classList.add('selected');
+        } else {
+          selectedSecondaryIds.delete(id);
+          if (card) card.classList.remove('selected');
+        }
+
+        // If streaming is already running, re-apply targets smoothly
+        if (isAudioSyncRunning) {
+          if (selectedSecondaryIds.size === 0) {
+            stopAudioSync();
+          } else {
+            if (window.electronAPI && window.electronAPI.audioSyncStart) {
+              const targets = getSelectedTargetQueries();
+              await window.electronAPI.audioSyncStart(targets);
+            }
+            updateActiveCardBadges();
+          }
+        }
+      });
+    });
+
+    // Volume Sliders (throttled IPC to prevent process/IPC flooding during drag)
+    const volThrottleTimers = new Map();
+    const sliders = audioDevicesContainer.querySelectorAll('.audio-volume-range');
+    sliders.forEach(slider => {
+      slider.addEventListener('input', () => {
+        const id = slider.getAttribute('data-id');
+        const val = parseInt(slider.value, 10);
+        deviceVolumeMap.set(id, val);
+        const valEl = document.getElementById(`vol-val-${id}`);
+        if (valEl) valEl.innerText = `${val}%`;
+
+        const muteBtn = audioDevicesContainer.querySelector(`.btn-audio-mute[data-id="${id}"]`);
+        if (val === 0) {
+          deviceMuteMap.set(id, true);
+          if (muteBtn) {
+            muteBtn.classList.add('muted');
+            muteBtn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i>';
+            muteBtn.title = (currentDictionary && currentDictionary['audio_unmute_btn']) || 'Sesi Aç';
+          }
+        } else {
+          if (deviceMuteMap.get(id) === true) {
+            deviceMuteMap.set(id, false);
+            if (window.electronAPI && window.electronAPI.audioSyncSetMute) {
+              const dev = audioDevicesList.find(d => d.id === id);
+              const query = (dev && dev.name) ? dev.name : ((dev && dev.isDefault) ? 'default' : id);
+              window.electronAPI.audioSyncSetMute({ id: query, mute: false });
+            }
+          }
+          if (muteBtn) {
+            muteBtn.classList.remove('muted');
+            muteBtn.innerHTML = `<i class="fa-solid ${getVolumeIcon(val, false)}"></i>`;
+            muteBtn.title = (currentDictionary && currentDictionary['audio_mute_btn']) || 'Sessize Al';
+          }
+        }
+
+        if (volThrottleTimers.has(id)) clearTimeout(volThrottleTimers.get(id));
+        volThrottleTimers.set(id, setTimeout(() => {
+          volThrottleTimers.delete(id);
+          const dev = audioDevicesList.find(d => d.id === id);
+          const query = (dev && dev.name) ? dev.name : ((dev && dev.isDefault) ? 'default' : id);
+          if (window.electronAPI && window.electronAPI.audioSyncSetVolume) {
+            window.electronAPI.audioSyncSetVolume({ id: query, volume: deviceVolumeMap.get(id) });
+          }
+        }, 60));
+      });
+    });
+
+    // Mute Buttons
+    const muteBtns = audioDevicesContainer.querySelectorAll('.btn-audio-mute');
+    muteBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const isMuted = deviceMuteMap.get(id) === true;
+        const newMute = !isMuted;
+        deviceMuteMap.set(id, newMute);
+
+        const slider = audioDevicesContainer.querySelector(`.audio-volume-range[data-id="${id}"]`);
+        const valEl = document.getElementById(`vol-val-${id}`);
+        let vol = deviceVolumeMap.has(id) ? deviceVolumeMap.get(id) : 100;
+        if (!newMute && vol === 0) {
+          vol = 50;
+          deviceVolumeMap.set(id, vol);
+          const dev = audioDevicesList.find(d => d.id === id);
+          const query = (dev && dev.name) ? dev.name : ((dev && dev.isDefault) ? 'default' : id);
+          if (window.electronAPI && window.electronAPI.audioSyncSetVolume) {
+            window.electronAPI.audioSyncSetVolume({ id: query, volume: vol });
+          }
+        }
+
+        if (newMute) {
+          btn.classList.add('muted');
+          btn.innerHTML = '<i class="fa-solid fa-volume-xmark"></i>';
+          btn.title = (currentDictionary && currentDictionary['audio_unmute_btn']) || 'Sesi Aç';
+          if (slider) slider.value = 0;
+          if (valEl) valEl.innerText = '0%';
+        } else {
+          btn.classList.remove('muted');
+          btn.innerHTML = `<i class="fa-solid ${getVolumeIcon(vol, false)}"></i>`;
+          btn.title = (currentDictionary && currentDictionary['audio_mute_btn']) || 'Sessize Al';
+          if (slider) slider.value = vol;
+          if (valEl) valEl.innerText = `${vol}%`;
+        }
+
+        const dev = audioDevicesList.find(d => d.id === id);
+        const query = (dev && dev.name) ? dev.name : ((dev && dev.isDefault) ? 'default' : id);
+        if (window.electronAPI && window.electronAPI.audioSyncSetMute) {
+          window.electronAPI.audioSyncSetMute({ id: query, mute: newMute });
+        }
+      });
+    });
+
+    // Test Chime Buttons
+    const testBtns = audioDevicesContainer.querySelectorAll('.btn-test-audio');
+    testBtns.forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Çalıyor...</span>';
+
+        const dev = audioDevicesList.find(d => d.id === id);
+        const query = (dev && dev.name) ? dev.name : id;
+
+        let chimePlayed = false;
+        try {
+          if (window.electronAPI && window.electronAPI.audioSyncPlayChime) {
+            const res = await window.electronAPI.audioSyncPlayChime(query);
+            if (res && res.success) chimePlayed = true;
+          }
+        } catch (e) {
+          console.warn('Native chime failed, trying web audio fallback:', e);
+        }
+
+        if (!chimePlayed) {
+          try {
+            const ctx = new (window.AudioContext || window.webkitAudioContext)();
+            if (typeof ctx.setSinkId === 'function' && id && id !== 'default') {
+              try { await ctx.setSinkId(id); } catch(e){}
+            }
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.frequency.setValueAtTime(523.25, now);
+            osc.frequency.setValueAtTime(659.25, now + 0.12);
+            osc.frequency.setValueAtTime(783.99, now + 0.24);
+            gain.gain.setValueAtTime(0.01, now);
+            gain.gain.linearRampToValueAtTime(0.28, now + 0.05);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+            osc.start(now);
+            osc.stop(now + 0.7);
+            setTimeout(() => { try { ctx.close(); } catch(e){} }, 850);
+          } catch(e) {}
+        }
+
+        setTimeout(() => {
+          btn.disabled = false;
+          btn.innerHTML = `<i class="fa-solid fa-play"></i> <span>${(currentDictionary && currentDictionary['audio_sync_test_sound']) || 'Test Sesi Çal'}</span>`;
+        }, 750);
+      });
+    });
+  }
+
+  function getSelectedTargetQueries() {
+    const targets = [];
+    selectedSecondaryIds.forEach(id => {
+      const dev = audioDevicesList.find(d => d.id === id);
+      if (dev && dev.name) {
+        targets.push(dev.name);
+      } else {
+        targets.push(id);
+      }
+    });
+    return targets;
+  }
+
+  function updateActiveCardBadges() {
+    audioDevicesList.forEach(dev => {
+      const isDef = dev.isDefault;
+      const isSelected = selectedSecondaryIds.has(dev.id);
+      const isStreaming = isAudioSyncRunning && (isDef || isSelected);
+
+      const badge = document.getElementById(`badge-stream-${dev.id}`);
+      if (badge) {
+        if (isStreaming) badge.classList.remove('hidden');
+        else badge.classList.add('hidden');
+      }
+
+      const card = document.getElementById(`audio-card-${dev.id}`);
+      if (card) {
+        if (isStreaming) card.classList.add('streaming-active');
+        else card.classList.remove('streaming-active');
+      }
+    });
+  }
+
+  async function startAudioSync() {
+    if (isAudioSyncRunning) return;
+
+    if (selectedSecondaryIds.size === 0) {
+      showToast('Lütfen sesi aynı anda aktarmak istediğiniz en az bir ikincil ses aygıtını işaretleyin.', 'warning');
+      return;
+    }
+
+    btnToggleAudioSync.disabled = true;
+    btnToggleAudioSync.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Başlatılıyor...</span>';
+
+    try {
+      const targets = getSelectedTargetQueries();
+      if (!window.electronAPI || !window.electronAPI.audioSyncStart) {
+        throw new Error('Ses köprüsü API desteği bulunamadı. Lütfen uygulamayı yeniden başlatın.');
+      }
+
+      const res = await window.electronAPI.audioSyncStart(targets);
+      if (!res.success) {
+        throw new Error(res.error || 'Ses akış köprüsü başlatılamadı.');
+      }
+
+      // Sync volume and mute levels for selected secondary devices and default device
+      const allActiveQueries = [...targets, 'default'];
+      allActiveQueries.forEach(q => {
+        const dev = audioDevicesList.find(d => d.name === q || d.id === q || (q === 'default' && d.isDefault));
+        const id = dev ? dev.id : q;
+        const vol = deviceVolumeMap.has(id) ? deviceVolumeMap.get(id) : 100;
+        const isMuted = deviceMuteMap.get(id) === true;
+        if (window.electronAPI.audioSyncSetVolume) {
+          window.electronAPI.audioSyncSetVolume({ id: q, volume: vol });
+        }
+        if (window.electronAPI.audioSyncSetMute) {
+          window.electronAPI.audioSyncSetMute({ id: q, mute: isMuted });
+        }
+      });
+
+      isAudioSyncRunning = true;
+
+      // Update UI Status
+      if (audioSyncStatusVal) {
+        audioSyncStatusVal.innerText = (currentDictionary && currentDictionary['audio_sync_status_on']) || 'CANLI AKTİF';
+        audioSyncStatusVal.style.color = '#2ecc71';
+      }
+      if (audioSyncStatusDot) {
+        audioSyncStatusDot.style.background = '#2ecc71';
+        audioSyncStatusDot.style.boxShadow = '0 0 10px #2ecc71';
+      }
+      if (audioSyncMasterIcon) {
+        audioSyncMasterIcon.style.background = 'rgba(46, 204, 113, 0.15)';
+        audioSyncMasterIcon.style.color = '#2ecc71';
+      }
+
+      btnToggleAudioSync.innerHTML = `<i class="fa-solid fa-stop"></i> <span id="btn-toggle-audio-sync-text">${(currentDictionary && currentDictionary['audio_sync_stop_btn']) || 'Yayını Durdur'}</span>`;
+      btnToggleAudioSync.style.background = 'linear-gradient(135deg, #e74c3c 0%, #c0392b 100%)';
+
+      updateActiveCardBadges();
+
+      const toastMsg = (currentDictionary && currentDictionary['audio_sync_started_toast']) || 'Eşzamanlı ses yayını başarıyla başlatıldı!';
+      showToast(toastMsg, 'success');
+    } catch (err) {
+      console.error('Audio sync start error:', err);
+      const errMsg = (currentDictionary && currentDictionary['audio_sync_error_toast']) || 'Ses eşitleme başlatılamadı';
+      showToast(`${errMsg}: ${err.message}`, 'error');
+      stopAudioSync();
+    } finally {
+      btnToggleAudioSync.disabled = false;
+    }
+  }
+
+  function stopAudioSync() {
+    isAudioSyncRunning = false;
+
+    if (window.electronAPI && window.electronAPI.audioSyncStop) {
+      window.electronAPI.audioSyncStop();
+    }
+
+    if (audioSyncStatusVal) {
+      audioSyncStatusVal.innerText = (currentDictionary && currentDictionary['audio_sync_status_off']) || 'KAPALI';
+      audioSyncStatusVal.style.color = 'var(--text-main)';
+    }
+    if (audioSyncStatusDot) {
+      audioSyncStatusDot.style.background = '#94a3b8';
+      audioSyncStatusDot.style.boxShadow = 'none';
+    }
+    if (audioSyncMasterIcon) {
+      audioSyncMasterIcon.style.background = 'rgba(235, 20, 76, 0.12)';
+      audioSyncMasterIcon.style.color = '#eb144c';
+    }
+
+    btnToggleAudioSync.innerHTML = `<i class="fa-solid fa-play"></i> <span id="btn-toggle-audio-sync-text">${(currentDictionary && currentDictionary['audio_sync_start_btn']) || 'Eşzamanlı Yayını Başlat'}</span>`;
+    btnToggleAudioSync.style.background = 'linear-gradient(135deg, #eb144c 0%, #ff5252 100%)';
+
+    updateActiveCardBadges();
+  }
+
+  if (btnOpenAudioSync && subviewAudioSync && btnBackAudioSync) {
+    btnOpenAudioSync.addEventListener('click', () => {
+      openSub(subviewAudioSync);
+      refreshAudioDevices();
+    });
+
+    btnBackAudioSync.addEventListener('click', () => {
+      closeSub(subviewAudioSync);
+    });
+  }
+
+  if (btnRefreshAudioDevices) {
+    btnRefreshAudioDevices.addEventListener('click', () => {
+      refreshAudioDevices();
+    });
+  }
+
+  if (btnToggleAudioSync) {
+    btnToggleAudioSync.addEventListener('click', () => {
+      if (isAudioSyncRunning) {
+        stopAudioSync();
+        showToast((currentDictionary && currentDictionary['audio_sync_stopped_toast']) || 'Eşzamanlı ses yayını durduruldu.', 'info');
+      } else {
+        startAudioSync();
+      }
+    });
+  }
+
+  // =========================================================
+  // Display Blackout & Screen Rest Controller
+  // =========================================================
+  const btnOpenDisplayBlackout = document.getElementById('btn-open-display-blackout');
+  const btnBackDisplayBlackout = document.getElementById('btn-back-display-blackout');
+  const subviewDisplayBlackout = document.getElementById('subview-display-blackout');
+
+  const btnToggleBlackout = document.getElementById('btn-toggle-blackout');
+  const btnToggleBlackoutText = document.getElementById('btn-toggle-blackout-text');
+  const btnRefreshDisplays = document.getElementById('btn-refresh-displays');
+  const btnSelectAllDisplays = document.getElementById('btn-select-all-displays');
+
+  const blackoutStatusVal = document.getElementById('blackout-status-val');
+  const blackoutStatusDot = document.getElementById('blackout-status-dot');
+  const blackoutMasterIcon = document.getElementById('blackout-master-icon');
+  const blackoutHintText = document.getElementById('blackout-hint-text');
+
+  const selectBlackoutMode = document.getElementById('select-blackout-mode');
+  const selectBlackoutTimer = document.getElementById('select-blackout-timer');
+  const chkWakeOnMove = document.getElementById('chk-wake-on-move');
+
+  const displaysContainer = document.getElementById('displays-container');
+  const displaysCount = document.getElementById('displays-count');
+
+  let displaysList = [];
+  let selectedDisplayIds = new Set();
+  let isBlackoutActive = false;
+  let isBlackoutTimerActive = false;
+
+  async function refreshDisplays() {
+    if (!displaysContainer) return;
+    displaysContainer.innerHTML = '<div style="text-align:center; padding:30px; color:var(--text-muted);"><i class="fa-solid fa-spinner fa-spin"></i> Monitörler taranıyor...</div>';
+
+    try {
+      if (window.electronAPI && window.electronAPI.displayGetAll) {
+        displaysList = await window.electronAPI.displayGetAll();
+      } else {
+        displaysList = [];
+      }
+
+      if (displaysCount) {
+        displaysCount.innerText = `${displaysList.length} Monitör Bulundu`;
+      }
+
+      // Default select all if empty
+      if (selectedDisplayIds.size === 0) {
+        displaysList.forEach(d => selectedDisplayIds.add(String(d.id)));
+      }
+
+      renderDisplayCards();
+    } catch (err) {
+      displaysContainer.innerHTML = `<div style="text-align:center; padding:30px; color:#ff4757;">Monitörler listelenemedi: ${err.message}</div>`;
+    }
+  }
+
+  function renderDisplayCards() {
+    if (!displaysContainer) return;
+    if (!displaysList || displaysList.length === 0) {
+      const noDispText = (currentDictionary && currentDictionary['display_no_displays']) || 'Bağlı monitör bulunamadı.';
+      displaysContainer.innerHTML = `<div class="glass-panel" style="text-align:center; padding:30px; color:var(--text-muted); font-size:14px;"><i class="fa-solid fa-triangle-exclamation" style="color:#f1c40f; margin-right:8px;"></i> ${noDispText}</div>`;
+      return;
+    }
+
+    let html = '';
+    displaysList.forEach((disp) => {
+      const idStr = String(disp.id);
+      const isChecked = selectedDisplayIds.has(idStr);
+      const isBlackedOut = isBlackoutActive && isChecked;
+
+      const primaryBadge = disp.isPrimary 
+        ? `<span class="badge-primary-display"><i class="fa-solid fa-star"></i> ${(currentDictionary && currentDictionary['display_primary_badge']) || 'Birincil Ekran'}</span>` 
+        : '';
+      const blackoutBadge = `<span class="badge-blackout-active ${isBlackedOut ? '' : 'hidden'}" id="badge-blackout-${idStr}"><i class="fa-solid fa-moon fa-fade"></i> ${(currentDictionary && currentDictionary['display_blackout_badge']) || 'Karartıldı'}</span>`;
+
+      html += `
+        <div class="display-card ${disp.isPrimary ? 'primary-device' : ''} ${isChecked ? 'selected' : ''} ${isBlackedOut ? 'blackout-active' : ''}" id="display-card-${idStr}">
+          <div class="display-card-left">
+            <div class="display-card-check">
+              <input type="checkbox" class="display-card-checkbox" data-id="${idStr}" ${isChecked ? 'checked' : ''}>
+            </div>
+            <div class="display-card-icon-box">
+              <i class="fa-solid fa-desktop"></i>
+            </div>
+            <div class="display-card-info">
+              <div class="display-card-name-row">
+                <span class="display-card-name">${escapeHtml(disp.name)}</span>
+                ${primaryBadge}
+                ${blackoutBadge}
+              </div>
+              <div class="display-card-meta">
+                <span class="display-spec-pill"><i class="fa-solid fa-expand"></i> ${disp.width}x${disp.height}</span>
+                <span class="display-spec-pill"><i class="fa-solid fa-bolt"></i> ${disp.refreshRate} Hz</span>
+                <span class="display-spec-pill"><i class="fa-solid fa-magnifying-glass"></i> %${Math.round(disp.scaleFactor * 100)}</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="display-card-right">
+            <button class="btn btn-secondary btn-dns-action btn-single-blackout" data-id="${idStr}" title="${(currentDictionary && currentDictionary['display_single_blackout_tip']) || 'Sadece bu monitörü karart'}">
+              <i class="fa-solid fa-moon"></i> <span>${(currentDictionary && currentDictionary['display_quick_blackout']) || 'Bu Ekranı Karart'}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    });
+
+    displaysContainer.innerHTML = html;
+    bindDisplayCardEvents();
+    updateBlackoutModeUI();
+  }
+
+  let savedOverlaySelection = null;
+  let savedWakeOnMove = null;
+  let activeBlackoutIds = new Set();
+
+  function updateBlackoutModeUI() {
+    const isSleep = (selectBlackoutMode && selectBlackoutMode.value === 'sleep');
+    const notice = document.getElementById('display-sleep-notice');
+    const selectAllBtn = document.getElementById('btn-select-all-displays');
+    const wakeContainer = chkWakeOnMove ? chkWakeOnMove.parentElement : null;
+    const wakeLabel = wakeContainer ? wakeContainer.querySelector('label[for="chk-wake-on-move"]') : null;
+
+    if (isSleep) {
+      if (!savedOverlaySelection) {
+        savedOverlaySelection = new Set(selectedDisplayIds);
+      }
+      if (chkWakeOnMove) {
+        if (savedWakeOnMove === null) savedWakeOnMove = chkWakeOnMove.checked;
+        const wakeLockedTip = (currentDictionary && currentDictionary['display_sleep_wake_locked_tip']) || 'Donanımsal uykuda uyanma davranışı Windows tarafından yönetilir; fare veya klavye hareketi ekranları otomatik uyandırır.';
+        chkWakeOnMove.checked = true;
+        chkWakeOnMove.disabled = true;
+        chkWakeOnMove.style.cursor = 'not-allowed';
+        if (wakeContainer) {
+          wakeContainer.style.opacity = '0.45';
+          wakeContainer.title = wakeLockedTip;
+        }
+        if (wakeLabel) wakeLabel.style.cursor = 'not-allowed';
+      }
+      if (notice) notice.classList.remove('hidden');
+      if (selectAllBtn) selectAllBtn.style.display = 'none';
+      displaysList.forEach(d => selectedDisplayIds.add(String(d.id)));
+      if (displaysContainer) {
+        const checkboxes = displaysContainer.querySelectorAll('.display-card-checkbox');
+        const sleepNoticeText = (currentDictionary && currentDictionary['display_sleep_notice']) || 'Donanımsal uyku modunda tüm ekranlar birlikte kapanır';
+        checkboxes.forEach(chk => {
+          chk.checked = true;
+          chk.disabled = true;
+          chk.title = sleepNoticeText;
+        });
+        const cards = displaysContainer.querySelectorAll('.display-card');
+        cards.forEach(card => card.classList.add('selected'));
+
+        // Donanımsal uyku modunda tek tek ekran karartma butonlarını devre dışı bırak
+        const singleBtns = displaysContainer.querySelectorAll('.btn-single-blackout');
+        const singleSleepTip = (currentDictionary && currentDictionary['display_sleep_single_disabled_tip']) || 'Donanımsal uyku tek tek ekranları desteklemez; tüm ekranlar birlikte uyutulur.';
+        singleBtns.forEach(btn => {
+          btn.disabled = true;
+          btn.style.opacity = '0.35';
+          btn.style.cursor = 'not-allowed';
+          btn.title = singleSleepTip;
+        });
+      }
+    } else {
+      if (savedOverlaySelection) {
+        selectedDisplayIds.clear();
+        savedOverlaySelection.forEach(id => selectedDisplayIds.add(id));
+        savedOverlaySelection = null;
+      }
+      if (chkWakeOnMove) {
+        chkWakeOnMove.disabled = false;
+        chkWakeOnMove.style.cursor = 'pointer';
+        if (savedWakeOnMove !== null) {
+          chkWakeOnMove.checked = savedWakeOnMove;
+          savedWakeOnMove = null;
+        }
+        if (wakeContainer) {
+          wakeContainer.style.opacity = '';
+          wakeContainer.title = '';
+        }
+        if (wakeLabel) wakeLabel.style.cursor = 'pointer';
+      }
+      if (notice) notice.classList.add('hidden');
+      if (selectAllBtn) selectAllBtn.style.display = '';
+      if (displaysContainer) {
+        const checkboxes = displaysContainer.querySelectorAll('.display-card-checkbox');
+        checkboxes.forEach(chk => {
+          chk.disabled = false;
+          chk.title = '';
+          const id = chk.getAttribute('data-id');
+          chk.checked = selectedDisplayIds.has(id);
+        });
+        const cards = displaysContainer.querySelectorAll('.display-card');
+        cards.forEach(card => {
+          const id = card.id ? card.id.replace('display-card-', '') : '';
+          if (selectedDisplayIds.has(id)) card.classList.add('selected');
+          else card.classList.remove('selected');
+        });
+
+        // Siyah Perde modunda tek tek ekran karartma butonlarını tekrar aktif et
+        const singleBtns = displaysContainer.querySelectorAll('.btn-single-blackout');
+        const singleOverlayTip = (currentDictionary && currentDictionary['display_single_blackout_tip']) || 'Sadece bu monitörü karart';
+        singleBtns.forEach(btn => {
+          btn.disabled = false;
+          btn.style.opacity = '';
+          btn.style.cursor = '';
+          btn.title = singleOverlayTip;
+        });
+      }
+    }
+  }
+
+  function bindDisplayCardEvents() {
+    if (!displaysContainer) return;
+
+    // Checkboxes
+    const checkboxes = displaysContainer.querySelectorAll('.display-card-checkbox');
+    checkboxes.forEach(chk => {
+      chk.addEventListener('change', () => {
+        const id = chk.getAttribute('data-id');
+        const card = document.getElementById(`display-card-${id}`);
+        if (chk.checked) {
+          selectedDisplayIds.add(id);
+          if (card) card.classList.add('selected');
+        } else {
+          selectedDisplayIds.delete(id);
+          if (card) card.classList.remove('selected');
+        }
+      });
+    });
+
+    // Single Blackout Buttons
+    const singleBtns = displaysContainer.querySelectorAll('.btn-single-blackout');
+    singleBtns.forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (selectBlackoutMode && selectBlackoutMode.value === 'sleep') return;
+        if (btn.disabled) return;
+        const id = btn.getAttribute('data-id');
+        const wakeOnMove = chkWakeOnMove ? chkWakeOnMove.checked : true;
+        if (window.electronAPI && window.electronAPI.displayStartBlackout) {
+          const res = await window.electronAPI.displayStartBlackout({
+            displayIds: [id],
+            mode: 'overlay',
+            timerSeconds: 0,
+            wakeOnMouseMove: wakeOnMove
+          });
+          if (res && res.success === false) {
+            showToast(`Hata: ${res.error || 'Karartma başlatılamadı'}`, 'error');
+            return;
+          }
+          activeBlackoutIds = new Set([String(id)]);
+          setBlackoutActiveUI(true, false);
+          showToast((currentDictionary && currentDictionary['display_started_toast']) || 'Monitör karartıldı!', 'info');
+        }
+      });
+    });
+  }
+
+  function setBlackoutActiveUI(active, isTimer = false, remainingSeconds = 0) {
+    isBlackoutActive = active;
+    isBlackoutTimerActive = isTimer;
+
+    if (active) {
+      if (blackoutStatusVal) {
+        blackoutStatusVal.innerText = (currentDictionary && currentDictionary['display_blackout_status_active']) || 'KARARTMA AKTİF';
+        blackoutStatusVal.style.color = '#a55eea';
+      }
+      if (blackoutStatusDot) {
+        blackoutStatusDot.style.background = '#a55eea';
+        blackoutStatusDot.style.boxShadow = '0 0 10px rgba(165, 94, 234, 0.7)';
+      }
+      if (blackoutMasterIcon) {
+        blackoutMasterIcon.style.background = 'rgba(108, 92, 231, 0.25)';
+        blackoutMasterIcon.style.color = '#a55eea';
+      }
+      if (blackoutHintText) {
+        blackoutHintText.innerText = (currentDictionary && currentDictionary['display_started_toast']) || 'Monitörler karartıldı. Uyanmak için tuşa basın veya fareyi hareket ettirin.';
+      }
+
+      if (btnToggleBlackout) {
+        btnToggleBlackout.innerHTML = `<i class="fa-solid fa-sun"></i> <span id="btn-toggle-blackout-text">${(currentDictionary && currentDictionary['display_stop_blackout_btn']) || 'Karartmayı Durdur'}</span>`;
+        btnToggleBlackout.style.background = 'linear-gradient(135deg, #eb144c 0%, #ff5252 100%)';
+      }
+    } else if (isTimer) {
+      const mins = Math.floor(remainingSeconds / 60);
+      const secs = remainingSeconds % 60;
+      const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+      if (blackoutStatusVal) {
+        blackoutStatusVal.innerText = `${(currentDictionary && currentDictionary['display_blackout_status_timer']) || 'ZAMANLAYICI AKTİF'} (${timeStr})`;
+        blackoutStatusVal.style.color = '#f1c40f';
+      }
+      if (blackoutStatusDot) {
+        blackoutStatusDot.style.background = '#f1c40f';
+        blackoutStatusDot.style.boxShadow = '0 0 10px rgba(241, 196, 15, 0.7)';
+      }
+      if (btnToggleBlackout) {
+        btnToggleBlackout.innerHTML = `<i class="fa-solid fa-xmark"></i> <span id="btn-toggle-blackout-text">İptal Et (${timeStr})</span>`;
+        btnToggleBlackout.style.background = 'linear-gradient(135deg, #eb144c 0%, #ff5252 100%)';
+      }
+    } else {
+      if (blackoutStatusVal) {
+        blackoutStatusVal.innerText = (currentDictionary && currentDictionary['display_blackout_status_ready']) || 'HAZIR';
+        blackoutStatusVal.style.color = 'var(--text-main)';
+      }
+      if (blackoutStatusDot) {
+        blackoutStatusDot.style.background = '#94a3b8';
+        blackoutStatusDot.style.boxShadow = 'none';
+      }
+      if (blackoutMasterIcon) {
+        blackoutMasterIcon.style.background = 'rgba(108, 92, 231, 0.12)';
+        blackoutMasterIcon.style.color = '#6c5ce7';
+      }
+      if (blackoutHintText) {
+        blackoutHintText.innerText = (currentDictionary && currentDictionary['display_blackout_hint']) || 'Seçili monitörleri karartmak veya uykuya almak için ayarları belirleyip başlatın.';
+      }
+
+      if (btnToggleBlackout) {
+        btnToggleBlackout.innerHTML = `<i class="fa-solid fa-moon"></i> <span id="btn-toggle-blackout-text">${(currentDictionary && currentDictionary['display_start_blackout_btn']) || 'Karartmayı Başlat'}</span>`;
+        btnToggleBlackout.style.background = 'linear-gradient(135deg, #6c5ce7 0%, #a55eea 100%)';
+      }
+    }
+
+    // Update badges
+    if (!active) activeBlackoutIds.clear();
+    const targetSet = activeBlackoutIds.size > 0 ? activeBlackoutIds : selectedDisplayIds;
+    displaysList.forEach(disp => {
+      const idStr = String(disp.id);
+      const isBlacked = active && targetSet.has(idStr);
+
+      const badge = document.getElementById(`badge-blackout-${idStr}`);
+      if (badge) {
+        if (isBlacked) badge.classList.remove('hidden');
+        else badge.classList.add('hidden');
+      }
+
+      const card = document.getElementById(`display-card-${idStr}`);
+      if (card) {
+        if (isBlacked) card.classList.add('blackout-active');
+        else card.classList.remove('blackout-active');
+      }
+    });
+  }
+
+  async function startBlackoutProcess() {
+    if (selectedDisplayIds.size === 0) {
+      showToast((currentDictionary && currentDictionary['display_none_selected_toast']) || 'Lütfen karartmak istediğiniz en az bir monitör seçin.', 'warning');
+      return;
+    }
+
+    const mode = selectBlackoutMode ? selectBlackoutMode.value : 'overlay';
+    const timerSeconds = selectBlackoutTimer ? parseInt(selectBlackoutTimer.value, 10) : 0;
+    const wakeOnMove = chkWakeOnMove ? chkWakeOnMove.checked : true;
+
+    try {
+      if (window.electronAPI && window.electronAPI.displayStartBlackout) {
+        const res = await window.electronAPI.displayStartBlackout({
+          displayIds: Array.from(selectedDisplayIds),
+          mode: mode,
+          timerSeconds: timerSeconds,
+          wakeOnMouseMove: wakeOnMove
+        });
+
+        if (res && res.success === false) {
+          showToast(`Hata: ${res.error || 'Karartma başlatılamadı'}`, 'error');
+          return;
+        }
+
+        activeBlackoutIds = new Set(selectedDisplayIds);
+        if (timerSeconds > 0) {
+          setBlackoutActiveUI(false, true, timerSeconds);
+          showToast((currentDictionary && currentDictionary['display_timer_toast']) || 'Zamanlayıcı başlatıldı.', 'info');
+        } else if (mode === 'sleep') {
+          // Hardware sleep is managed by Windows; keep UI idle so no GPU animations spin while displays are off
+          setBlackoutActiveUI(false, false);
+          showToast((currentDictionary && currentDictionary['display_started_toast']) || 'Monitörler donanımsal uykuya alınıyor...', 'info');
+        } else {
+          setBlackoutActiveUI(true, false);
+          showToast((currentDictionary && currentDictionary['display_started_toast']) || 'Karartma başlatıldı!', 'info');
+        }
+      }
+    } catch (err) {
+      showToast(`Hata: ${err.message}`, 'error');
+    }
+  }
+
+  async function stopBlackoutProcess() {
+    try {
+      if (window.electronAPI && window.electronAPI.displayStopBlackout) {
+        await window.electronAPI.displayStopBlackout();
+      }
+      setBlackoutActiveUI(false, false);
+      showToast((currentDictionary && currentDictionary['display_stopped_toast']) || 'Karartma sonlandırıldı.', 'info');
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  // Listen for status events from main process (e.g., when blackout window is closed via ESC/mouse)
+  if (window.electronAPI && window.electronAPI.onDisplayBlackoutStatus) {
+    window.electronAPI.onDisplayBlackoutStatus(data => {
+      if (data) {
+        if (data.timerActive) {
+          setBlackoutActiveUI(false, true, data.remaining);
+        } else {
+          setBlackoutActiveUI(data.active, false);
+        }
+      }
+    });
+  }
+
+  if (btnOpenDisplayBlackout && subviewDisplayBlackout && btnBackDisplayBlackout) {
+    btnOpenDisplayBlackout.addEventListener('click', () => {
+      openSub(subviewDisplayBlackout);
+      refreshDisplays();
+    });
+
+    btnBackDisplayBlackout.addEventListener('click', () => {
+      closeSub(subviewDisplayBlackout);
+    });
+  }
+
+  if (btnRefreshDisplays) {
+    btnRefreshDisplays.addEventListener('click', () => {
+      refreshDisplays();
+    });
+  }
+
+  if (btnSelectAllDisplays) {
+    btnSelectAllDisplays.addEventListener('click', () => {
+      if (selectedDisplayIds.size === displaysList.length) {
+        selectedDisplayIds.clear();
+      } else {
+        displaysList.forEach(d => selectedDisplayIds.add(String(d.id)));
+      }
+      renderDisplayCards();
+    });
+  }
+
+  if (btnToggleBlackout) {
+    btnToggleBlackout.addEventListener('click', () => {
+      if (isBlackoutActive || isBlackoutTimerActive) {
+        stopBlackoutProcess();
+      } else {
+        startBlackoutProcess();
+      }
+    });
+  }
+
+  if (selectBlackoutMode) {
+    selectBlackoutMode.addEventListener('change', () => {
+      updateBlackoutModeUI();
+    });
+  }
+
+});

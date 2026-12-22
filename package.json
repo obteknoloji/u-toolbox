@@ -1,7 +1,7 @@
 {
   "name": "u-toolbox",
   "productName": "Ü Toolbox",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "An advanced system optimization and performance toolkit for Windows 11.",
   "author": "obteknoloji",
   "private": true,
@@ -53,6 +53,15 @@
       "main.js",
       "preload.cjs",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin",
+        "filter": [
+          "*.exe"
+        ]
+      }
     ]
   },
   "devDependencies": {
@@ -64,9 +73,14 @@
     "wait-on": "^9.0.4"
   },
   "dependencies": {
+    "@fontsource/outfit": "^5.3.1",
     "@fortawesome/fontawesome-free": "^7.3.0",
     "electron-updater": "^6.8.3",
     "koffi": "^3.0.2",
     "systeminformation": "^5.31.5"
+  },
+  "overrides": {
+    "shell-quote": "^1.12.0",
+    "sprintf-js": "^1.1.3"
   }
 }

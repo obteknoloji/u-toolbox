@@ -1,15 +1,17 @@
-const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, Notification } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, Tray, Menu, nativeImage, Notification, desktopCapturer, session, powerMonitor } = require('electron');
+
+// Allow Chromium native window occlusion so GPU rasterization pauses safely when monitors sleep
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+
 const path = require('path');
 const { autoUpdater } = require('electron-updater');
 autoUpdater.autoDownload = false;
-const { exec } = require('child_process');
+const { exec, execFile, execSync, spawn } = require('child_process');
 const util = require('util');
 const fsSync = require('fs');
 const fs = require('fs/promises');
 const crypto = require('crypto');
 const os = require('os');
-
-const { execSync, spawn } = require('child_process');
 
 function checkAdmin() {
   try {
@@ -23,21 +25,25 @@ function checkAdmin() {
 const isAdministrator = checkAdmin();
 
 if (!isAdministrator) {
-  let command = process.execPath;
-  let args = app.isPackaged ? process.argv.slice(1) : [process.argv[1], ...process.argv.slice(2)];
-  const argsStr = args.map(a => `"${a}"`).join(' ');
-  
+  const command = process.execPath.replace(/'/g, "''");
+  const args = app.isPackaged ? process.argv.slice(1) : [process.argv[1], ...process.argv.slice(2)];
+  const psArgsArray = args.map(a => `'${String(a).replace(/'/g, "''")}'`).join(', ');
+  const psScript = args.length > 0
+    ? `Start-Process -FilePath '${command}' -ArgumentList @(${psArgsArray}) -Verb RunAs -WindowStyle Hidden`
+    : `Start-Process -FilePath '${command}' -Verb RunAs -WindowStyle Hidden`;
+  const encodedPs = Buffer.from(psScript, 'utf16le').toString('base64');
+
   const child = spawn('powershell.exe', [
-    '-NoProfile', '-WindowStyle', 'Hidden', '-Command',
-    `Start-Process -FilePath "${command}" -ArgumentList '${argsStr}' -Verb RunAs -WindowStyle Hidden`
-  ], { detached: true, windowsHide: true });
-  
+    '-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', encodedPs
+  ], { detached: true, stdio: 'ignore', windowsHide: true });
+
   child.unref();
-  app.quit();
+  process.exit(0);
 }
 
 
 const execPromise = util.promisify(exec);
+const execFilePromise = util.promisify(execFile);
 
 let tray = null;
 let mainWindow = null;
@@ -49,9 +55,10 @@ if (!gotLock) {
   process.exit(0); // Exit immediately without Electron cleanup delay to prevent resource hangs
 } else {
   app.on('second-instance', (event, commandLine, workingDirectory) => {
-    if (mainWindow) {
+    if (mainWindow && !mainWindow.isDestroyed()) {
       // 750ms delay to ensure the OS has fully processed the second instance's exit and released resources
       setTimeout(() => {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
         // VITAL: show() BEFORE restore() as per user feedback for better input channel restoration
         if (!mainWindow.isVisible()) mainWindow.show();
         if (mainWindow.isMinimized()) mainWindow.restore();
@@ -87,7 +94,7 @@ if (!gotLock) {
         // Final fallback to ensure title bar buttons respond
         mainWindow.flashFrame(true);
         setTimeout(() => {
-          if (mainWindow) mainWindow.flashFrame(false);
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(false);
         }, 500);
       }, 750);
     }
@@ -108,7 +115,7 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
-      webSecurity: false
+      webSecurity: true
     },
     titleBarStyle: 'hidden',
     titleBarOverlay: {
@@ -117,8 +124,28 @@ function createWindow() {
       height: 30
     },
     backgroundColor: '#1a1a1a',
-    icon: path.join(__dirname, 'public', 'logo.png'),
+    icon: app.isPackaged ? path.join(__dirname, 'out', 'logo.png') : path.join(__dirname, 'public', 'logo.png'),
     show: false
+  });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+
+  // Auto-recover if GPU/DisplayPort sleep-wake causes a renderer crash
+  mainWindow.webContents.on('render-process-gone', (event, details) => {
+    console.warn('Renderer process gone:', details && details.reason);
+    if (details && details.reason !== 'clean-exit' && mainWindow && !mainWindow.isDestroyed()) {
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.reload();
+        }
+      }, 500);
+    }
+  });
+
+  mainWindow.on('unresponsive', () => {
+    console.warn('Main window became unresponsive; waiting for recovery...');
   });
 
   mainWindow.once('ready-to-show', () => {
@@ -226,7 +253,10 @@ ipcMain.handle('show-notification', (event, { title, body }) => {
     return { success: false, error: e.message };
   }
 });
-  ipcMain.handle('get-system-info', async () => {
+let cachedOsVersion = null;
+let cachedHardwareInfo = null;
+
+ipcMain.handle('get-system-info', async () => {
   const totalMemory = os.totalmem();
   const freeMemory = os.freemem();
   const usedMemory = totalMemory - freeMemory;
@@ -237,13 +267,15 @@ ipcMain.handle('show-notification', (event, { title, body }) => {
   const hours = Math.floor((uptimeSecs % (3600 * 24)) / 3600);
   const minutes = Math.floor((uptimeSecs % 3600) / 60);
 
-  const osData = await si.osInfo();
-  const isWin11 = parseInt(os.release().split('.')[2], 10) >= 22000 && osData.distro.includes('10');
-  const osVerName = isWin11 ? osData.distro.replace('10', '11') : osData.distro;
-  const osVersion = `${osVerName} (${osData.build})`;
+  if (!cachedOsVersion) {
+    const osData = await si.osInfo();
+    const isWin11 = parseInt(os.release().split('.')[2], 10) >= 22000 && osData.distro.includes('10');
+    const osVerName = isWin11 ? osData.distro.replace('10', '11') : osData.distro;
+    cachedOsVersion = `${osVerName} (${osData.build})`;
+  }
 
   return {
-    osVersion,
+    osVersion: cachedOsVersion,
     uptimeRaw: { days, hours, minutes },
     ramUsage: ramUsageProc,
     hardware: { ram: (totalMemory / (1024 * 1024 * 1024)).toFixed(0) + ' GB' }
@@ -251,31 +283,34 @@ ipcMain.handle('show-notification', (event, { title, body }) => {
 });
 
 ipcMain.handle('get-hardware-info', async () => {
-  const cpuData = await si.cpu();
+  if (cachedHardwareInfo) return cachedHardwareInfo;
+
+  const [cpuData, baseboard, memLayout, graphics, diskLayout] = await Promise.all([
+    si.cpu(),
+    si.baseboard(),
+    si.memLayout(),
+    si.graphics(),
+    si.diskLayout()
+  ]);
+
   const cpuName = `${cpuData.manufacturer} ${cpuData.brand}`.replace(/  +/g, ' ');
-
-  const baseboard = await si.baseboard();
   const mbName = `${baseboard.manufacturer} ${baseboard.model}`;
-
-  const memLayout = await si.memLayout();
   const ramSlots = memLayout.length;
   const ramName = memLayout.length > 0 ? `${memLayout[0].manufacturer} ${memLayout[0].partNum}`.trim() : 'Bilinmeyen RAM';
   const totalRamGB = Math.round(os.totalmem() / (1024 * 1024 * 1024));
 
-  const graphics = await si.graphics();
   const gpus = graphics.controllers.map(g => ({
     name: g.model || 'Bilinmeyen GPU',
     vramGB: g.vram ? Math.round(g.vram / 1024) : 0
   }));
 
-  const diskLayout = await si.diskLayout();
   const disks = diskLayout.map(d => ({
     name: d.name || d.vendor || 'Bilinmeyen Disk',
     type: d.type === 'HD' ? 'HDD' : (d.type || 'HDD/SSD'),
     sizeGB: Math.round(d.size / (1024 * 1024 * 1024))
   }));
 
-  return {
+  cachedHardwareInfo = {
     mb: mbName,
     cpu: cpuName,
     ram: ramName,
@@ -284,6 +319,7 @@ ipcMain.handle('get-hardware-info', async () => {
     gpus,
     disks
   };
+  return cachedHardwareInfo;
 });
 
 ipcMain.handle('get-pc-usage-history', async () => {
@@ -318,29 +354,39 @@ ipcMain.handle('get-pc-usage-history', async () => {
 });
 
 ipcMain.handle('quick-install', async (event, appIds) => {
+  if (!Array.isArray(appIds)) return { success: false, successCount: 0, failCount: 0 };
   let successCount = 0;
   let failCount = 0;
-  
+  const safeIdRegex = /^[a-zA-Z0-9._+-]+$/;
+
   for (const appId of appIds) {
-    event.sender.send('quick-install-progress', { status: 'installing', appId });
+    if (typeof appId !== 'string' || !safeIdRegex.test(appId)) {
+      failCount++;
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('quick-install-progress', { status: 'error', appId: String(appId), error: 'Invalid package ID' });
+      }
+      continue;
+    }
+    if (!event.sender.isDestroyed()) {
+      event.sender.send('quick-install-progress', { status: 'installing', appId });
+    }
     try {
-      await new Promise((resolve, reject) => {
-        exec(`winget install --id ${appId} --exact --silent --accept-package-agreements --accept-source-agreements`, { windowsHide: true }, (error, stdout, stderr) => {
-          if (error) {
-            reject(error);
-          } else {
-            resolve();
-          }
-        });
-      });
+      await execFilePromise('winget', [
+        'install', '--id', appId, '--exact', '--silent',
+        '--accept-package-agreements', '--accept-source-agreements'
+      ], { windowsHide: true, maxBuffer: 10 * 1024 * 1024 });
       successCount++;
-      event.sender.send('quick-install-progress', { status: 'success', appId });
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('quick-install-progress', { status: 'success', appId });
+      }
     } catch (err) {
       failCount++;
-      event.sender.send('quick-install-progress', { status: 'error', appId, error: err.message });
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('quick-install-progress', { status: 'error', appId, error: err.message });
+      }
     }
   }
-  
+
   return { success: true, successCount, failCount };
 });
 
@@ -719,16 +765,36 @@ ipcMain.handle('clean-junk', async (event, targets) => {
       tasks.push({ ps: `($env:LOCALAPPDATA + '\\Microsoft\\Windows\\WebCache\\*')`, paths: [path.join(localAppData, 'Microsoft', 'Windows', 'WebCache')] });
     }
     if (targets.includes('dx_cache')) {
-      tasks.push({ ps: `($env:LOCALAPPDATA + '\\D3DSCache\\*')`, paths: [path.join(localAppData, 'D3DSCache')] });
-      tasks.push({ ps: `($env:LOCALAPPDATA + '\\NVIDIA\\*Cache*\\*')`, paths: [] });
-      tasks.push({ ps: `($env:LOCALAPPDATA + '\\NVIDIA Corporation\\*Cache*\\*')`, paths: [] });
-      tasks.push({ ps: `($env:LOCALAPPDATA + '\\AMD\\*Cache*\\*')`, paths: [] });
-      tasks.push({ ps: `($env:LOCALAPPDATA + '\\Intel\\*Cache*\\*')`, paths: [] });
-      tasks.push({ ps: `($env:LOCALAPPDATA + '\\DirectX\\GraphicsCache\\*')`, paths: [path.join(localAppData, 'DirectX', 'GraphicsCache')] });
-      tasks.push({ ps: `'C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\DirectX\\GraphicsCache\\*'`, paths: ['C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\DirectX\\GraphicsCache'] });
-      tasks.push({ ps: `'C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\DirectX\\GraphicsCache\\*'`, paths: ['C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\DirectX\\GraphicsCache'] });
+      const gpuRoots = [
+        path.join(localAppData, 'NVIDIA'),
+        path.join(localAppData, 'NVIDIA Corporation'),
+        path.join(localAppData, 'AMD'),
+        path.join(localAppData, 'Intel')
+      ];
+      for (const root of gpuRoots) {
+        try {
+          if (fsSync.existsSync(root)) {
+            const entries = await fs.readdir(root, { withFileTypes: true });
+            for (const entry of entries) {
+              if (entry.isDirectory() && /cache/i.test(entry.name)) {
+                const cacheDir = path.join(root, entry.name);
+                tasks.push({ nativeDir: cacheDir, paths: [cacheDir] });
+              }
+            }
+          }
+        } catch (e) {}
+      }
+      const dxDirs = [
+        path.join(localAppData, 'D3DSCache'),
+        path.join(localAppData, 'DirectX', 'GraphicsCache'),
+        'C:\\Windows\\ServiceProfiles\\LocalService\\AppData\\Local\\DirectX\\GraphicsCache',
+        'C:\\Windows\\ServiceProfiles\\NetworkService\\AppData\\Local\\DirectX\\GraphicsCache'
+      ];
+      for (const d of dxDirs) {
+        if (fsSync.existsSync(d)) tasks.push({ nativeDir: d, paths: [d] });
+      }
     }
-    if (targets.includes('recycle_bin')) tasks.push({ ps: `'C:\\$Recycle.Bin\\*'`, paths: ['C:\\$Recycle.Bin'] });
+    if (targets.includes('recycle_bin')) tasks.push({ isRecycleBin: true, paths: ['C:\\$Recycle.Bin'] });
 
     const browserDefs = getBrowserDefinitions(localAppData, appData);
     for (const b of browserDefs) {
@@ -736,7 +802,7 @@ ipcMain.handle('clean-junk', async (event, targets) => {
         const bPaths = b.getPaths();
         for (const p of bPaths) {
           if (fsSync.existsSync(p)) {
-            tasks.push({ ps: `'${p.replace(/'/g, "''")}\\*'`, paths: [p] });
+            tasks.push({ nativeDir: p, paths: [p] });
           }
         }
       }
@@ -744,36 +810,65 @@ ipcMain.handle('clean-junk', async (event, targets) => {
 
     if (tasks.length === 0) return { success: true, message: 'Seçili konum yok.', freed: 0 };
 
+    async function cleanDirNative(dirPath) {
+      try {
+        const entries = await fs.readdir(dirPath, { withFileTypes: true });
+        await Promise.all(entries.map(async (entry) => {
+          const fullPath = path.join(dirPath, entry.name);
+          try {
+            await fs.rm(fullPath, { recursive: true, force: true, maxRetries: 1 });
+          } catch (e) {
+            // Skip locked files
+          }
+        }));
+      } catch (e) {}
+    }
+
     let totalFreed = 0;
 
     for (let i = 0; i < tasks.length; i++) {
       const task = tasks[i];
-      event.sender.send('clean-progress', Math.round((i / tasks.length) * 100));
+      if (!event.sender.isDestroyed()) {
+        event.sender.send('clean-progress', Math.round((i / tasks.length) * 100));
+      }
 
       let sizeBefore = 0;
-      if (task.paths.length > 0) {
+      if (task.paths && task.paths.length > 0) {
         sizeBefore = await safeGetMultiPathSize(task.paths);
       }
 
       try {
-        const cmd = `Remove-Item -Path ${task.ps} -Recurse -Force -ErrorAction SilentlyContinue; exit 0`;
-        await execPromise(`powershell -NoProfile -Command "${cmd}"`);
+        if (task.isRecycleBin) {
+          await execFilePromise('powershell.exe', ['-NoProfile', '-Command', 'Clear-RecycleBin -Force -ErrorAction SilentlyContinue'], { windowsHide: true });
+        } else if (task.nativeDir) {
+          await cleanDirNative(task.nativeDir);
+        } else if (task.paths && task.paths.length > 0 && !(task.ps && task.ps.includes('thumbcache_'))) {
+          for (const p of task.paths) {
+            await cleanDirNative(p);
+          }
+        } else if (task.ps) {
+          const psCmd = `Remove-Item -Path ${task.ps} -Recurse -Force -ErrorAction SilentlyContinue; exit 0`;
+          const b64 = Buffer.from(psCmd, 'utf16le').toString('base64');
+          await execFilePromise('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', b64], { windowsHide: true });
+        }
       } catch (e) {
         // Ignore deletion errors for locked files
       }
 
       let sizeAfter = 0;
-      if (task.paths.length > 0) {
+      if (task.paths && task.paths.length > 0) {
         sizeAfter = await safeGetMultiPathSize(task.paths);
       }
-      
+
       const freed = sizeBefore - sizeAfter;
       if (freed > 0) totalFreed += freed;
-      
+
       await new Promise(r => setImmediate(r));
     }
 
-    event.sender.send('clean-progress', 100);
+    if (!event.sender.isDestroyed()) {
+      event.sender.send('clean-progress', 100);
+    }
 
     const freedMB = (totalFreed / (1024 * 1024)).toFixed(2);
     return { success: true, message: 'msg_clean_success', freed: freedMB };
@@ -783,7 +878,7 @@ ipcMain.handle('clean-junk', async (event, targets) => {
 });
 
 let koffiLoaded = false;
-let OpenProcess, CloseHandle, EmptyWorkingSet, K32EnumProcesses, RtlAdjustPrivilege;
+let OpenProcess, CloseHandle, EmptyWorkingSet, K32EnumProcesses, RtlAdjustPrivilege, PostMessageA, GetDesktopWindow;
 
 function initKoffi() {
     if (koffiLoaded) return;
@@ -792,12 +887,15 @@ function initKoffi() {
         const kernel32 = koffi.load('kernel32.dll');
         const psapi = koffi.load('psapi.dll');
         const ntdll = koffi.load('ntdll.dll');
+        const user32 = koffi.load('user32.dll');
 
         OpenProcess = kernel32.func('void *__stdcall OpenProcess(uint32 dwDesiredAccess, bool bInheritHandle, uint32 dwProcessId)');
         CloseHandle = kernel32.func('bool __stdcall CloseHandle(void *hObject)');
         EmptyWorkingSet = psapi.func('int __stdcall EmptyWorkingSet(void *hProcess)');
         K32EnumProcesses = kernel32.func('bool __stdcall K32EnumProcesses(_Out_ uint32 *lpidProcess, uint32 cb, _Out_ uint32 *lpcbNeeded)');
         RtlAdjustPrivilege = ntdll.func('int __stdcall RtlAdjustPrivilege(uint32 Privilege, bool Enable, bool CurrentThread, _Out_ bool *Enabled)');
+        PostMessageA = user32.func('bool __stdcall PostMessageA(intptr_t hWnd, uint32 Msg, uintptr_t wParam, intptr_t lParam)');
+        GetDesktopWindow = user32.func('intptr_t __stdcall GetDesktopWindow()');
 
         koffiLoaded = true;
     } catch(e) {
@@ -815,18 +913,21 @@ async function performRamCleanup() {
           RtlAdjustPrivilege(20, true, false, prev);
       } catch(e) {}
 
-      const processIds = Buffer.alloc(1024 * 4);
+      const processIds = Buffer.alloc(4096 * 4);
       const bytesReturned = Buffer.alloc(4);
       if (K32EnumProcesses(processIds, processIds.length, bytesReturned)) {
-          const numProcesses = bytesReturned.readUInt32LE(0) / 4;
+          const numProcesses = Math.min(4096, Math.floor(bytesReturned.readUInt32LE(0) / 4));
           for (let i = 0; i < numProcesses; i++) {
               const pid = processIds.readUInt32LE(i * 4);
+              if (pid <= 4) continue; // Skip System Idle (0) & System (4)
               const hProcess = OpenProcess(0x0100 | 0x0400, false, pid); // PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION
               if (hProcess && hProcess !== BigInt(0) && hProcess !== null) {
                   try {
                       EmptyWorkingSet(hProcess);
-                      CloseHandle(hProcess);
-                  } catch(e) {}
+                  } catch(e) {
+                  } finally {
+                      try { CloseHandle(hProcess); } catch(e) {}
+                  }
               }
           }
       }
@@ -916,41 +1017,77 @@ ipcMain.handle('optimize-trim', async () => {
   }
 });
 
+function isProtectedSystemPath(targetPath) {
+  const normalized = path.resolve(targetPath).toLowerCase().replace(/[\\/]+$/, '');
+  const sysDrive = (process.env.SystemDrive || 'C:').toLowerCase();
+  const protectedPaths = [
+    sysDrive,
+    `${sysDrive}\\windows`,
+    `${sysDrive}\\program files`,
+    `${sysDrive}\\program files (x86)`,
+    `${sysDrive}\\programdata`,
+    `${sysDrive}\\users`,
+    `${sysDrive}\\boot`,
+    `${sysDrive}\\recovery`
+  ];
+  return protectedPaths.some(p => normalized === p || normalized === `${p}\\` || (p === `${sysDrive}\\windows` && normalized.startsWith(`${p}\\`)));
+}
+
 async function shredSingleFile(filePath, onProgress) {
-  const stat = await fs.stat(filePath);
-  const passes = 3;
-  // Use 4MB chunks for performance
-  const CHUNK_SIZE = 4 * 1024 * 1024;
-  const randomData = crypto.randomBytes(CHUNK_SIZE);
-  
-  for (let i = 0; i < passes; i++) {
-    const handle = await fs.open(filePath, 'r+');
-    let bytesWritten = 0;
-    while (bytesWritten < stat.size) {
-      const sizeToWrite = Math.min(CHUNK_SIZE, stat.size - bytesWritten);
-      await handle.write(randomData, 0, sizeToWrite, bytesWritten);
-      bytesWritten += sizeToWrite;
-      if (onProgress && stat.size > CHUNK_SIZE) {
-        const currentProgress = Math.round(((i / passes) + (bytesWritten / stat.size / passes)) * 100);
-        onProgress(currentProgress);
-      }
-    }
-    await handle.close();
-    if (onProgress) onProgress(Math.round(((i + 1) / passes) * 100));
+  const stat = await fs.lstat(filePath);
+  if (stat.isSymbolicLink()) {
+    await fs.unlink(filePath);
+    if (onProgress) onProgress(100);
+    return;
   }
+  const passes = 3;
+  const MAX_CHUNK_SIZE = 4 * 1024 * 1024;
+  const chunkSize = stat.size > 0 ? Math.min(MAX_CHUNK_SIZE, stat.size) : 0;
+
+  if (chunkSize > 0) {
+    const buffer = Buffer.allocUnsafe(chunkSize);
+    for (let i = 0; i < passes; i++) {
+      // Fresh random bytes per pass (DoD 5220.22-M style overwrite)
+      crypto.randomFillSync(buffer);
+      const handle = await fs.open(filePath, 'r+');
+      try {
+        let bytesWritten = 0;
+        while (bytesWritten < stat.size) {
+          const sizeToWrite = Math.min(chunkSize, stat.size - bytesWritten);
+          await handle.write(buffer, 0, sizeToWrite, bytesWritten);
+          bytesWritten += sizeToWrite;
+          if (onProgress && stat.size > MAX_CHUNK_SIZE) {
+            const currentProgress = Math.round(((i / passes) + (bytesWritten / stat.size / passes)) * 100);
+            onProgress(currentProgress);
+          }
+        }
+        await handle.datasync();
+      } finally {
+        await handle.close();
+      }
+      if (onProgress) onProgress(Math.round(((i + 1) / passes) * 100));
+    }
+  } else if (onProgress) {
+    onProgress(100);
+  }
+
+  const shreddedName = `${filePath}.${crypto.randomBytes(4).toString('hex')}.shredded`;
   try {
-    await fs.rename(filePath, filePath + '.shredded');
-    await fs.unlink(filePath + '.shredded');
-  } catch(e) {}
+    await fs.rename(filePath, shreddedName);
+    await fs.unlink(shreddedName);
+  } catch (renameErr) {
+    await fs.unlink(filePath);
+  }
 }
 
 async function* getAllFilesAsync(dirPath) {
   const list = await fs.readdir(dirPath, { withFileTypes: true });
   for (const dirent of list) {
+    if (dirent.isSymbolicLink()) continue; // Never traverse symlinks/junctions
     const fullPath = path.join(dirPath, dirent.name);
     if (dirent.isDirectory()) {
       yield* getAllFilesAsync(fullPath);
-    } else {
+    } else if (dirent.isFile()) {
       yield fullPath;
     }
   }
@@ -958,24 +1095,31 @@ async function* getAllFilesAsync(dirPath) {
 
 ipcMain.handle('show-shred-menu', async () => {
   return new Promise((resolve) => {
+    let settled = false;
+    const done = (val) => {
+      if (!settled) {
+        settled = true;
+        resolve(val);
+      }
+    };
     const t = trayLabelsGlobal || {};
     const menu = Menu.buildFromTemplate([
       {
         label: t.sec_shred_btn_file || 'Dosya Seç',
-        click: () => resolve('file')
+        click: () => done('file')
       },
       {
         label: t.sec_shred_btn_folder || 'Klasör Seç',
-        click: () => resolve('folder')
+        click: () => done('folder')
       },
       { type: 'separator' },
       {
         label: t.btn_back || 'İptal',
         role: 'cancel',
-        click: () => resolve(null)
+        click: () => done(null)
       }
     ]);
-    menu.popup({ window: mainWindow });
+    menu.popup({ window: mainWindow, callback: () => done(null) });
   });
 });
 
@@ -990,42 +1134,58 @@ ipcMain.handle('shred-file', async (event, type) => {
     });
     if (result.canceled || result.filePaths.length === 0) return { success: false, cancel: true };
 
-    const targetPath = result.filePaths[0];
-    const stats = await fs.stat(targetPath);
+    for (const targetPath of result.filePaths) {
+      if (isProtectedSystemPath(targetPath)) {
+        return { success: false, message: `Korunan sistem dizini/dosyası silinemez: ${targetPath}` };
+      }
+    }
 
-    if (stats.isDirectory()) {
-      let fileCount = 0;
-      // First pass to count total files (fast)
-      async function countFiles(dir) {
-        const list = await fs.readdir(dir, { withFileTypes: true });
-        for (let d of list) {
+    const totalTargets = result.filePaths.length;
+    for (let idx = 0; idx < totalTargets; idx++) {
+      const targetPath = result.filePaths[idx];
+      const stats = await fs.lstat(targetPath);
+
+      if (stats.isDirectory()) {
+        let fileCount = 0;
+        async function countFiles(dir) {
+          const list = await fs.readdir(dir, { withFileTypes: true });
+          for (const d of list) {
+            if (d.isSymbolicLink()) continue;
             if (d.isDirectory()) await countFiles(path.join(dir, d.name));
-            else fileCount++;
+            else if (d.isFile()) fileCount++;
+          }
         }
-      }
-      await countFiles(targetPath);
+        await countFiles(targetPath);
 
-      if (fileCount === 0) {
-        await fs.rmdir(targetPath);
-      } else {
-        let i = 0;
-        for await (const file of getAllFilesAsync(targetPath)) {
-          await shredSingleFile(file);
-          event.sender.send('shred-progress', {
-            percent: Math.round(((i + 1) / fileCount) * 100),
-            fileName: path.basename(file)
-          });
-          i++;
+        if (fileCount === 0) {
+          await fs.rm(targetPath, { recursive: true, force: true });
+        } else {
+          let i = 0;
+          for await (const file of getAllFilesAsync(targetPath)) {
+            await shredSingleFile(file);
+            if (!event.sender.isDestroyed()) {
+              event.sender.send('shred-progress', {
+                percent: Math.round(((i + 1) / fileCount) * 100),
+                fileName: path.basename(file)
+              });
+            }
+            i++;
+          }
+          await fs.rm(targetPath, { recursive: true, force: true }).catch(() => {});
         }
-        await fs.rm(targetPath, { recursive: true, force: true }).catch(() => { });
-      }
-    } else {
-      await shredSingleFile(targetPath, (percent) => {
-        event.sender.send('shred-progress', {
-          percent,
-          fileName: path.basename(targetPath)
+      } else {
+        await shredSingleFile(targetPath, (percent) => {
+          if (!event.sender.isDestroyed()) {
+            const overallPercent = totalTargets > 1
+              ? Math.round(((idx + percent / 100) / totalTargets) * 100)
+              : percent;
+            event.sender.send('shred-progress', {
+              percent: overallPercent,
+              fileName: path.basename(targetPath)
+            });
+          }
         });
-      });
+      }
     }
 
     return { success: true };
@@ -1037,7 +1197,11 @@ ipcMain.handle('shred-file', async (event, type) => {
 
 ipcMain.handle('schedule-shutdown', async (event, seconds) => {
   try {
-    await execPromise(`shutdown /s /t ${seconds}`);
+    const sec = Number(seconds);
+    if (!Number.isInteger(sec) || sec < 0 || sec > 315360000) {
+      return { success: false, message: 'Geçersiz kapatma süresi.' };
+    }
+    await execFilePromise('shutdown', ['/s', '/t', String(sec)], { windowsHide: true });
     return { success: true };
   } catch (err) {
     return { success: false, message: err.message };
@@ -1045,43 +1209,84 @@ ipcMain.handle('schedule-shutdown', async (event, seconds) => {
 });
 
 let smartShutdownInterval = null;
+let smartShutdownTriggerTime = null;
 
 ipcMain.handle('schedule-smart-shutdown', async (event, mbThreshold, durationMin, delayMin) => {
   try {
+    const mbVal = Number(mbThreshold);
+    const durVal = Number(durationMin);
+    const delVal = Number(delayMin);
+    if (!Number.isFinite(mbVal) || mbVal < 0.1 || !Number.isFinite(durVal) || durVal < 1 || !Number.isFinite(delVal) || delVal < 0) {
+      return { success: false, message: 'Geçersiz akıllı kapatma parametreleri (Eşik en az 0.1 MB/s, süre en az 1 dk olmalıdır).' };
+    }
+
     if (smartShutdownInterval) clearInterval(smartShutdownInterval);
-    await execPromise('shutdown /a').catch(() => {});
-    
+    smartShutdownTriggerTime = null;
+    await execFilePromise('shutdown', ['/a'], { windowsHide: true }).catch(() => {});
+
     let lowSpeedCounter = 0;
     let highSpeedCounter = 0;
-    const requiredSeconds = durationMin * 60;
-    const thresholdBytes = mbThreshold * 1024 * 1024;
+    let isFirstSample = true;
+    let isChecking = false;
+    const requiredSeconds = Math.round(durVal * 60);
+    const thresholdBytes = mbVal * 1024 * 1024;
+    const delaySec = Math.min(315360000, Math.max(0, Math.round(delVal * 60)));
     const pollIntervalSec = 3;
-    
+
     smartShutdownInterval = setInterval(async () => {
+      if (isChecking) return;
+      isChecking = true;
       try {
         const netStats = await si.networkStats();
-        const totalRxSec = netStats.reduce((sum, intf) => sum + Math.max(0, intf.rx_sec || 0), 0);
-        
-        if (totalRxSec < thresholdBytes) {
+        if (isFirstSample) {
+          isFirstSample = false; // First tick initializes baseline rx_sec
+          return;
+        }
+        // Use max single-adapter throughput to prevent VPN/virtual adapter double-counting
+        const peakRxSec = netStats.reduce((max, intf) => Math.max(max, Math.max(0, intf.rx_sec || 0)), 0);
+        const currentMBs = Number((peakRxSec / (1024 * 1024)).toFixed(2));
+
+        if (peakRxSec < thresholdBytes) {
           lowSpeedCounter += pollIntervalSec;
           highSpeedCounter = 0;
         } else {
           highSpeedCounter += pollIntervalSec;
-          if (highSpeedCounter >= 10) {
+          if (highSpeedCounter >= 6) {
             lowSpeedCounter = 0;
           }
         }
-        
+
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('smart-shutdown-update', {
+            active: true,
+            triggered: false,
+            currentMBs,
+            lowSpeedCounter: Math.min(lowSpeedCounter, requiredSeconds),
+            requiredSeconds,
+            thresholdMB: mbVal
+          });
+        }
+
         if (lowSpeedCounter >= requiredSeconds) {
           clearInterval(smartShutdownInterval);
           smartShutdownInterval = null;
-          await execPromise(`shutdown /s /t ${delayMin * 60}`);
+          smartShutdownTriggerTime = Date.now() + (delaySec * 1000);
+          await execFilePromise('shutdown', ['/s', '/t', String(delaySec)], { windowsHide: true });
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('smart-shutdown-update', {
+              active: false,
+              triggered: true,
+              triggerTime: smartShutdownTriggerTime
+            });
+          }
         }
       } catch (e) {
         console.error('Smart shutdown network check error:', e);
+      } finally {
+        isChecking = false;
       }
     }, pollIntervalSec * 1000);
-    
+
     return { success: true };
   } catch (err) {
     return { success: false, message: err.message };
@@ -1089,7 +1294,13 @@ ipcMain.handle('schedule-smart-shutdown', async (event, mbThreshold, durationMin
 });
 
 ipcMain.handle('get-smart-shutdown-status', () => {
-  return !!smartShutdownInterval;
+  const isTriggered = !!(smartShutdownTriggerTime && smartShutdownTriggerTime > Date.now());
+  if (!isTriggered) smartShutdownTriggerTime = null;
+  return {
+    watching: !!smartShutdownInterval,
+    triggered: isTriggered,
+    triggerTime: isTriggered ? smartShutdownTriggerTime : null
+  };
 });
 
 ipcMain.handle('cancel-shutdown', async (event) => {
@@ -1100,8 +1311,12 @@ ipcMain.handle('cancel-shutdown', async (event) => {
       smartShutdownInterval = null;
       wasSmart = true;
     }
-    await execPromise('shutdown /a').catch((err) => {
-      if (wasSmart || (err.message && err.message.includes('1116'))) {
+    if (smartShutdownTriggerTime) {
+      smartShutdownTriggerTime = null;
+      wasSmart = true;
+    }
+    await execFilePromise('shutdown', ['/a'], { windowsHide: true }).catch((err) => {
+      if (wasSmart || err.code === 1116 || (err.message && err.message.includes('1116'))) {
         return;
       }
       throw err;
@@ -1114,10 +1329,9 @@ ipcMain.handle('cancel-shutdown', async (event) => {
 
 ipcMain.handle('create-restore-point', async () => {
   try {
-    const scriptContent = `Enable-ComputerRestore -Drive 'C:\'; Checkpoint-Computer -Description 'Ü Toolbox Checkpoint' -RestorePointType 'MODIFY_SETTINGS'`;
+    const scriptContent = `Enable-ComputerRestore -Drive 'C:\\'; Checkpoint-Computer -Description 'Ü Toolbox Checkpoint' -RestorePointType 'MODIFY_SETTINGS'`;
     const base64Script = Buffer.from(scriptContent, 'utf16le').toString('base64');
-    const cmd = `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ${base64Script}`;
-    await execPromise(cmd);
+    await execFilePromise('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', base64Script], { windowsHide: true });
     return { success: true, message: 'msg_restore_success' };
   } catch (err) {
     return { success: false, message: 'İşlem iptal edildi veya Sistem Koruması devre dışı bırakılmış.' };
@@ -1159,10 +1373,10 @@ const TWEAKS_MAP = {
     onVal: '0x1', offDelete: true, reqAdmin: true, type: 'reg'
   },
   'tweak-ultimate-power': {
-    check: `IF ((powercfg /getactivescheme) -match 'e9a42b02-d5df-448d-aa00-03f14749eb61') { '1' } ELSE { '0' }`,
-    on: `powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61 & powercfg /setactive e9a42b02-d5df-448d-aa00-03f14749eb61`,
+    check: `IF ((powercfg /getactivescheme) -match 'e9a42b02-d5df-448d-aa00-03f14749eb61|Ultimate Performance|Nihai Performans') { '1' } ELSE { '0' }`,
+    on: `$existing = (powercfg /list | Select-String -Pattern 'Ultimate Performance|Nihai Performans' | Select-Object -First 1); if (-not $existing) { $dup = powercfg -duplicatescheme e9a42b02-d5df-448d-aa00-03f14749eb61; if ($dup -match '([0-9a-fA-F-]{36})') { powercfg /setactive $Matches[1] } } elseif ($existing.Line -match '([0-9a-fA-F-]{36})') { powercfg /setactive $Matches[1] }`,
     off: `powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e`,
-    reqAdmin: true, type: 'cmd'
+    reqAdmin: true, type: 'ps'
   },
   'tweak-hibernate': {
     check: `IF ((Get-ItemProperty HKLM:\\System\\CurrentControlSet\\Control\\Power -ErrorAction SilentlyContinue).HibernateEnabled -eq 0) { '1' } ELSE { '0' }`,
@@ -1171,7 +1385,7 @@ const TWEAKS_MAP = {
     reqAdmin: true, type: 'cmd'
   },
   'tweak-hags': {
-    check: `IF ((Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers' -Name 'HwSchMode' -ErrorAction SilentlyContinue).HwSchMode -eq 1) { '0' } ELSE { '1' }`,
+    check: `$v = (Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers' -Name 'HwSchMode' -ErrorAction SilentlyContinue).HwSchMode; IF ($v -eq 2) { '1' } ELSEIF ($v -eq 1) { '0' } ELSEIF ([Environment]::OSVersion.Version.Build -ge 22000) { '1' } ELSE { '0' }`,
     on: `reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers" /v "HwSchMode" /t REG_DWORD /d 2 /f`,
     off: `reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\GraphicsDrivers" /v "HwSchMode" /t REG_DWORD /d 1 /f`,
     reqAdmin: true, type: 'cmd'
@@ -1257,36 +1471,32 @@ ipcMain.handle('get-all-tweak-statuses', async (event, tweakIds) => {
     const results = {};
     if (!Array.isArray(tweakIds) || tweakIds.length === 0) return results;
 
-    const chunkSize = 6;
-    for (let i = 0; i < tweakIds.length; i += chunkSize) {
-      const chunk = tweakIds.slice(i, i + chunkSize);
-      let script = '$ProgressPreference = "SilentlyContinue";\n';
-      for (const tId of chunk) {
-        const tweak = TWEAKS_MAP[tId];
-        if (!tweak) continue;
-        if (tweak.type === 'reg') {
-          script += `$r = & reg query "${tweak.key}" /v "${tweak.val}" 2>$null; if ($r -join ' ' -match "${tweak.checkVal}") { Write-Host "${tId}=1" } else { Write-Host "${tId}=0" };\n`;
-        } else if (tweak.type === 'ps' || tweak.type === 'cmd') {
-          script += `$r = (& { ${tweak.check} } | Out-String).Trim(); Write-Host "${tId}=$r";\n`;
-        }
+    let script = '$ProgressPreference = "SilentlyContinue";\n';
+    for (const tId of tweakIds) {
+      const tweak = TWEAKS_MAP[tId];
+      if (!tweak) continue;
+      if (tweak.type === 'reg') {
+        const escapedVal = String(tweak.checkVal).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        script += `$r = & reg query "${tweak.key}" /v "${tweak.val}" 2>$null; if (($r -join ' ') -match '(?<![0-9a-zA-Z])${escapedVal}(?![0-9a-zA-Z])') { Write-Host "${tId}=1" } else { Write-Host "${tId}=0" };\n`;
+      } else if (tweak.type === 'ps' || tweak.type === 'cmd') {
+        script += `$r = (& { ${tweak.check} } | Out-String).Trim(); Write-Host "${tId}=$r";\n`;
       }
+    }
 
-      if (script.length > 0) {
-        const b64 = Buffer.from(script, 'utf16le').toString('base64');
-        const cmd = `powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ${b64}`;
-        try {
-          const { stdout } = await execPromise(cmd);
-          const lines = (stdout || '').split(/\r?\n/);
-          for (const line of lines) {
-            const parts = line.trim().split('=');
-            if (parts.length === 2) {
-              results[parts[0]] = parts[1] === '1';
-            }
-          }
-        } catch (e) {
-          console.error('Batch status check error:', e);
+    const b64 = Buffer.from(script, 'utf16le').toString('base64');
+    try {
+      const { stdout } = await execFilePromise('powershell.exe', [
+        '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', b64
+      ], { windowsHide: true, maxBuffer: 5 * 1024 * 1024 });
+      const lines = (stdout || '').split(/\r?\n/);
+      for (const line of lines) {
+        const parts = line.trim().split('=');
+        if (parts.length === 2) {
+          results[parts[0]] = parts[1] === '1';
         }
       }
+    } catch (e) {
+      console.error('Batch status check error:', e);
     }
 
     // Fallback for any tweak that failed or was missed
@@ -1331,8 +1541,18 @@ ipcMain.handle('apply-tweak', async (event, tweakId, enabled) => {
     }
 
     // Since the app runs as Administrator, execute directly without .bat files or Start-Process
-    for (const cmd of commands) {
-       try { await execPromise(cmd, { windowsHide: true }); } catch(e){}
+    let primaryError = null;
+    for (let i = 0; i < commands.length; i++) {
+      try {
+        await execPromise(commands[i], { windowsHide: true });
+      } catch (e) {
+        if (i === 0 && !(tweak.type === 'reg' && !enabled && tweak.offDelete)) {
+          primaryError = e;
+        }
+      }
+    }
+    if (primaryError) {
+      return { success: false, message: primaryError.message };
     }
 
     return { success: true, message: 'msg_tweak_applied' };
@@ -1391,17 +1611,18 @@ ipcMain.handle('check-debloat-status', async () => {
       edgeExists = false;
     }
 
-    // Check OneDrive (Actual executable, not the Setup file in System32)
+    // Check OneDrive natively via fs.access (zero PowerShell overhead)
     let driveExists = false;
-    try {
-      const { stdout } = await execPromise(`powershell -NoProfile -Command "Test-Path \\"$env:LOCALAPPDATA\\Microsoft\\OneDrive\\OneDrive.exe\\""`);
-      driveExists = stdout.trim() === 'True';
-      if(!driveExists) {
-         const { stdout: odSysOut } = await execPromise(`powershell -NoProfile -Command "Test-Path \\"$env:ProgramFiles\\Microsoft OneDrive\\OneDrive.exe\\""`);
-         driveExists = odSysOut.trim() === 'True';
-      }
-    } catch (e) {
-      driveExists = false;
+    const odPaths = [
+      path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'OneDrive', 'OneDrive.exe'),
+      path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Microsoft OneDrive', 'OneDrive.exe')
+    ];
+    for (const odPath of odPaths) {
+      try {
+        await fs.access(odPath);
+        driveExists = true;
+        break;
+      } catch (e) {}
     }
 
     return { edgeInstalled: edgeExists, onedriveInstalled: driveExists };
@@ -1449,6 +1670,9 @@ public class DesktopManager {
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool CloseHandle(IntPtr hObject);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern IntPtr VirtualAllocEx(IntPtr hProcess, IntPtr lpAddress, uint dwSize, uint flAllocationType, uint flProtect);
@@ -1530,42 +1754,48 @@ public class DesktopManager {
         uint pointSize = (uint)Marshal.SizeOf(typeof(POINT));
         uint bufferSize = 1024;
 
-        IntPtr pItem = VirtualAllocEx(hProcess, IntPtr.Zero, itemSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-        IntPtr pPoint = VirtualAllocEx(hProcess, IntPtr.Zero, pointSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-        IntPtr pBuffer = VirtualAllocEx(hProcess, IntPtr.Zero, bufferSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        IntPtr pItem = IntPtr.Zero;
+        IntPtr pPoint = IntPtr.Zero;
+        IntPtr pBuffer = IntPtr.Zero;
+        try {
+            pItem = VirtualAllocEx(hProcess, IntPtr.Zero, itemSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+            pPoint = VirtualAllocEx(hProcess, IntPtr.Zero, pointSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+            pBuffer = VirtualAllocEx(hProcess, IntPtr.Zero, bufferSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 
-        for (int i = 0; i < count; i++) {
-            LVITEMW item = new LVITEMW();
-            item.cchTextMax = 512;
-            item.pszText = pBuffer;
-            IntPtr pLocalItem = Marshal.AllocHGlobal(Marshal.SizeOf(item));
-            Marshal.StructureToPtr(item, pLocalItem, false);
-            IntPtr bytesWritten;
-            WriteProcessMemory(hProcess, pItem, pLocalItem, Marshal.SizeOf(item), out bytesWritten);
-            Marshal.FreeHGlobal(pLocalItem);
+            for (int i = 0; i < count; i++) {
+                LVITEMW item = new LVITEMW();
+                item.cchTextMax = 512;
+                item.pszText = pBuffer;
+                IntPtr pLocalItem = Marshal.AllocHGlobal(Marshal.SizeOf(item));
+                Marshal.StructureToPtr(item, pLocalItem, false);
+                IntPtr bytesWritten;
+                WriteProcessMemory(hProcess, pItem, pLocalItem, Marshal.SizeOf(item), out bytesWritten);
+                Marshal.FreeHGlobal(pLocalItem);
 
-            SendMessage(hListView, LVM_GETITEMTEXTW, (IntPtr)i, pItem);
-            IntPtr pLocalBuffer = Marshal.AllocHGlobal(1024);
-            IntPtr bytesRead;
-            ReadProcessMemory(hProcess, pBuffer, pLocalBuffer, 1024, out bytesRead);
-            string iconName = Marshal.PtrToStringUni(pLocalBuffer);
-            Marshal.FreeHGlobal(pLocalBuffer);
+                SendMessage(hListView, LVM_GETITEMTEXTW, (IntPtr)i, pItem);
+                IntPtr pLocalBuffer = Marshal.AllocHGlobal(1024);
+                IntPtr bytesRead;
+                ReadProcessMemory(hProcess, pBuffer, pLocalBuffer, 1024, out bytesRead);
+                string iconName = Marshal.PtrToStringUni(pLocalBuffer);
+                Marshal.FreeHGlobal(pLocalBuffer);
 
-            SendMessage(hListView, LVM_GETITEMPOSITION, (IntPtr)i, pPoint);
-            IntPtr pLocalPoint = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(POINT)));
-            ReadProcessMemory(hProcess, pPoint, pLocalPoint, Marshal.SizeOf(typeof(POINT)), out bytesRead);
-            POINT point = (POINT)Marshal.PtrToStructure(pLocalPoint, typeof(POINT));
-            Marshal.FreeHGlobal(pLocalPoint);
+                SendMessage(hListView, LVM_GETITEMPOSITION, (IntPtr)i, pPoint);
+                IntPtr pLocalPoint = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(POINT)));
+                ReadProcessMemory(hProcess, pPoint, pLocalPoint, Marshal.SizeOf(typeof(POINT)), out bytesRead);
+                POINT point = (POINT)Marshal.PtrToStructure(pLocalPoint, typeof(POINT));
+                Marshal.FreeHGlobal(pLocalPoint);
 
-            if (!string.IsNullOrEmpty(iconName)) {
-                sb.AppendLine(string.Format("{0}|{1}|{2}", iconName, point.x, point.y));
+                if (!string.IsNullOrEmpty(iconName)) {
+                    sb.AppendLine(string.Format("{0}|{1}|{2}", iconName, point.x, point.y));
+                }
             }
+            return sb.ToString();
+        } finally {
+            if (pItem != IntPtr.Zero) VirtualFreeEx(hProcess, pItem, 0, MEM_RELEASE);
+            if (pPoint != IntPtr.Zero) VirtualFreeEx(hProcess, pPoint, 0, MEM_RELEASE);
+            if (pBuffer != IntPtr.Zero) VirtualFreeEx(hProcess, pBuffer, 0, MEM_RELEASE);
+            CloseHandle(hProcess);
         }
-
-        VirtualFreeEx(hProcess, pItem, 0, MEM_RELEASE);
-        VirtualFreeEx(hProcess, pPoint, 0, MEM_RELEASE);
-        VirtualFreeEx(hProcess, pBuffer, 0, MEM_RELEASE);
-        return sb.ToString();
     }
 
     public static string SetPositions(string payload) {
@@ -1593,41 +1823,47 @@ public class DesktopManager {
         uint bufferSize = 1024;
         uint pointSize = (uint)Marshal.SizeOf(typeof(POINT));
 
-        IntPtr pItem = VirtualAllocEx(hProcess, IntPtr.Zero, itemSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-        IntPtr pBuffer = VirtualAllocEx(hProcess, IntPtr.Zero, bufferSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-        IntPtr pPoint = VirtualAllocEx(hProcess, IntPtr.Zero, pointSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        IntPtr pItem = IntPtr.Zero;
+        IntPtr pBuffer = IntPtr.Zero;
+        IntPtr pPoint = IntPtr.Zero;
+        try {
+            pItem = VirtualAllocEx(hProcess, IntPtr.Zero, itemSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+            pBuffer = VirtualAllocEx(hProcess, IntPtr.Zero, bufferSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+            pPoint = VirtualAllocEx(hProcess, IntPtr.Zero, pointSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
 
-        for (int i = 0; i < count; i++) {
-            LVITEMW item = new LVITEMW();
-            item.cchTextMax = 512;
-            item.pszText = pBuffer;
-            IntPtr pLocalItem = Marshal.AllocHGlobal(Marshal.SizeOf(item));
-            Marshal.StructureToPtr(item, pLocalItem, false);
-            IntPtr bytesWritten;
-            WriteProcessMemory(hProcess, pItem, pLocalItem, Marshal.SizeOf(item), out bytesWritten);
-            Marshal.FreeHGlobal(pLocalItem);
+            for (int i = 0; i < count; i++) {
+                LVITEMW item = new LVITEMW();
+                item.cchTextMax = 512;
+                item.pszText = pBuffer;
+                IntPtr pLocalItem = Marshal.AllocHGlobal(Marshal.SizeOf(item));
+                Marshal.StructureToPtr(item, pLocalItem, false);
+                IntPtr bytesWritten;
+                WriteProcessMemory(hProcess, pItem, pLocalItem, Marshal.SizeOf(item), out bytesWritten);
+                Marshal.FreeHGlobal(pLocalItem);
 
-            SendMessage(hListView, LVM_GETITEMTEXTW, (IntPtr)i, pItem);
-            IntPtr pLocalBuffer = Marshal.AllocHGlobal(1024);
-            IntPtr bytesRead;
-            ReadProcessMemory(hProcess, pBuffer, pLocalBuffer, 1024, out bytesRead);
-            string iconName = Marshal.PtrToStringUni(pLocalBuffer);
-            Marshal.FreeHGlobal(pLocalBuffer);
+                SendMessage(hListView, LVM_GETITEMTEXTW, (IntPtr)i, pItem);
+                IntPtr pLocalBuffer = Marshal.AllocHGlobal(1024);
+                IntPtr bytesRead;
+                ReadProcessMemory(hProcess, pBuffer, pLocalBuffer, 1024, out bytesRead);
+                string iconName = Marshal.PtrToStringUni(pLocalBuffer);
+                Marshal.FreeHGlobal(pLocalBuffer);
 
-            if (!string.IsNullOrEmpty(iconName) && dict.ContainsKey(iconName)) {
-                POINT pt = dict[iconName];
-                IntPtr pLocalPoint = Marshal.AllocHGlobal(Marshal.SizeOf(pt));
-                Marshal.StructureToPtr(pt, pLocalPoint, false);
-                WriteProcessMemory(hProcess, pPoint, pLocalPoint, Marshal.SizeOf(pt), out bytesWritten);
-                Marshal.FreeHGlobal(pLocalPoint);
-                SendMessage(hListView, LVM_SETITEMPOSITION32, (IntPtr)i, pPoint);
+                if (!string.IsNullOrEmpty(iconName) && dict.ContainsKey(iconName)) {
+                    POINT pt = dict[iconName];
+                    IntPtr pLocalPoint = Marshal.AllocHGlobal(Marshal.SizeOf(pt));
+                    Marshal.StructureToPtr(pt, pLocalPoint, false);
+                    WriteProcessMemory(hProcess, pPoint, pLocalPoint, Marshal.SizeOf(pt), out bytesWritten);
+                    Marshal.FreeHGlobal(pLocalPoint);
+                    SendMessage(hListView, LVM_SETITEMPOSITION32, (IntPtr)i, pPoint);
+                }
             }
+            return "SUCCESS";
+        } finally {
+            if (pItem != IntPtr.Zero) VirtualFreeEx(hProcess, pItem, 0, MEM_RELEASE);
+            if (pBuffer != IntPtr.Zero) VirtualFreeEx(hProcess, pBuffer, 0, MEM_RELEASE);
+            if (pPoint != IntPtr.Zero) VirtualFreeEx(hProcess, pPoint, 0, MEM_RELEASE);
+            CloseHandle(hProcess);
         }
-
-        VirtualFreeEx(hProcess, pItem, 0, MEM_RELEASE);
-        VirtualFreeEx(hProcess, pBuffer, 0, MEM_RELEASE);
-        VirtualFreeEx(hProcess, pPoint, 0, MEM_RELEASE);
-        return "SUCCESS";
     }
 }
 `;
@@ -1827,6 +2063,22 @@ ipcMain.handle('fc-uncompress-folder', async (event, dirPath) => {
 });
 
 app.whenReady().then(() => {
+  setTimeout(() => { fetchNetworkInfoAsync().catch(() => {}); }, 1200);
+  // Display media request handler for audio loopback capture
+  if (session && session.defaultSession && session.defaultSession.setDisplayMediaRequestHandler) {
+    session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+      desktopCapturer.getSources({ types: ['screen'] }).then((sources) => {
+        if (sources && sources.length > 0) {
+          callback({ video: sources[0], audio: 'loopback' });
+        } else {
+          callback({ error: 'No display sources available' });
+        }
+      }).catch((err) => {
+        callback({ error: err.message });
+      });
+    });
+  }
+
   // Set AppUserModelId for Windows Notifications
   if (process.platform === 'win32') {
     app.setAppUserModelId('com.windows.u-toolbox');
@@ -1929,7 +2181,7 @@ ipcMain.handle('download-update', async () => {
 });
 
 ipcMain.handle('quit-and-install', () => {
-  autoUpdater.quitAndInstall();
+  autoUpdater.quitAndInstall(true, true);
 });
 
 // --- Task Scheduler Logic ---
@@ -2010,35 +2262,47 @@ ipcMain.handle('ts-list-tasks', async () => {
 ipcMain.handle('ts-create-task', async (event, params) => {
   return new Promise((resolve) => {
     try {
-      const taskName = `UToolbox_${params.name.replace(/[^a-zA-Z0-9_ğüşıöçĞÜŞİÖÇ\- ]/g, '').trim().replace(/\s+/g, '_')}`;
-      let commandPath = params.filePath;
-      
-      if (commandPath.toLowerCase().endsWith('.ps1')) {
-        commandPath = `powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File \\"${commandPath}\\"`;
-      } else {
-        commandPath = `\\"${commandPath}\\"`;
+      if (!params || typeof params.name !== 'string' || typeof params.filePath !== 'string') {
+        return resolve({ success: false, error: 'Geçersiz görev parametreleri.' });
       }
-      
-      let scheduleCommand = `schtasks /Create /TN "${taskName}" /TR "${commandPath}" /RL HIGHEST /F`;
-      
+      const cleanNamePart = params.name.replace(/[^a-zA-Z0-9_ğüşıöçĞÜŞİÖÇ\- ]/g, '').trim().replace(/\s+/g, '_');
+      if (!cleanNamePart) {
+        return resolve({ success: false, error: 'Geçersiz görev adı.' });
+      }
+      const taskName = `UToolbox_${cleanNamePart}`;
+      const rawPath = params.filePath.trim().replace(/["\r\n]/g, '');
+      if (!rawPath || !fsSync.existsSync(rawPath)) {
+        return resolve({ success: false, error: 'Seçilen dosya bulunamadı.' });
+      }
+
+      const commandPath = rawPath.toLowerCase().endsWith('.ps1')
+        ? `powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File "${rawPath}"`
+        : `"${rawPath}"`;
+
+      const args = ['/Create', '/TN', taskName, '/TR', commandPath, '/RL', 'HIGHEST', '/F'];
+      const validTime = typeof params.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(params.time.trim())
+        ? params.time.trim()
+        : null;
+
       switch (params.triggerType) {
         case 'DAILY':
-          scheduleCommand += ` /SC DAILY /ST ${params.time}`;
+          if (!validTime) return resolve({ success: false, error: 'Geçersiz saat formatı (SS:DD).' });
+          args.push('/SC', 'DAILY', '/ST', validTime);
           break;
         case 'WEEKLY':
-          scheduleCommand += ` /SC WEEKLY /ST ${params.time}`;
+          if (!validTime) return resolve({ success: false, error: 'Geçersiz saat formatı (SS:DD).' });
+          args.push('/SC', 'WEEKLY', '/ST', validTime);
           break;
         case 'ONLOGON':
-          scheduleCommand += ` /SC ONLOGON`;
+          args.push('/SC', 'ONLOGON');
           break;
         case 'ONSTART':
-          scheduleCommand += ` /SC ONSTART`;
-          break;
         default:
-          scheduleCommand += ` /SC ONSTART`;
+          args.push('/SC', 'ONSTART');
+          break;
       }
-      
-      exec(scheduleCommand, { windowsHide: true, encoding: 'utf8' }, (error, stdout, stderr) => {
+
+      execFile('schtasks', args, { windowsHide: true, encoding: 'utf8' }, (error, stdout, stderr) => {
         if (error) {
           resolve({ success: false, error: stderr || error.message });
         } else {
@@ -2053,12 +2317,11 @@ ipcMain.handle('ts-create-task', async (event, params) => {
 
 ipcMain.handle('ts-delete-task', async (event, taskName) => {
   return new Promise((resolve) => {
-    // Only allow UToolbox_ tasks to be deleted for safety
-    if (!taskName.startsWith('UToolbox_')) {
+    if (typeof taskName !== 'string' || !taskName.startsWith('UToolbox_')) {
       return resolve({ success: false, error: 'Unauthorized deletion.' });
     }
     const cleanName = taskName.replace(/[^a-zA-Z0-9_ğüşıöçĞÜŞİÖÇ\- ]/g, '').trim().replace(/\s+/g, '_');
-    exec(`schtasks /Delete /TN "${cleanName}" /F`, { windowsHide: true }, (error, stdout, stderr) => {
+    execFile('schtasks', ['/Delete', '/TN', cleanName, '/F'], { windowsHide: true }, (error, stdout, stderr) => {
       if (error) {
         resolve({ success: false, error: stderr || error.message });
       } else {
@@ -2070,11 +2333,11 @@ ipcMain.handle('ts-delete-task', async (event, taskName) => {
 
 ipcMain.handle('ts-run-task', async (event, taskName) => {
   return new Promise((resolve) => {
-    if (!taskName.startsWith('UToolbox_')) {
+    if (typeof taskName !== 'string' || !taskName.startsWith('UToolbox_')) {
       return resolve({ success: false, error: 'Unauthorized execution.' });
     }
     const cleanName = taskName.replace(/[^a-zA-Z0-9_ğüşıöçĞÜŞİÖÇ\- ]/g, '').trim().replace(/\s+/g, '_');
-    exec(`schtasks /Run /TN "${cleanName}"`, { windowsHide: true }, (error, stdout, stderr) => {
+    execFile('schtasks', ['/Run', '/TN', cleanName], { windowsHide: true }, (error, stdout, stderr) => {
       if (error) {
         resolve({ success: false, error: stderr || error.message });
       } else {
@@ -2084,24 +2347,838 @@ ipcMain.handle('ts-run-task', async (event, taskName) => {
   });
 });
 
-// --- Task Scheduler Logic ---
-
-
-
-
-
-
-
-
-
-
 ipcMain.handle('open-external', async (event, url) => {
-  return require('electron').shell.openExternal(url);
+  try {
+    const parsed = new URL(String(url));
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { success: false, error: 'Blocked unsupported URL protocol.' };
+    }
+    return require('electron').shell.openExternal(parsed.toString());
+  } catch (err) {
+    return { success: false, error: 'Invalid URL.' };
+  }
 });
 
+// -------------------------------------------------------------
+// --- Smart DNS Benchmark & Switcher Logic ---
+// -------------------------------------------------------------
+const { Resolver: DnsResolver } = require('dns').promises;
 
+const POPULAR_DNS_PROVIDERS = [
+  {
+    id: 'cloudflare',
+    name: 'Cloudflare DNS',
+    primary: '1.1.1.1',
+    secondary: '1.0.0.1',
+    tagTr: 'Ultra Hızlı • Gizlilik Odaklı',
+    tagEn: 'Ultra Fast • Privacy Focused',
+    icon: 'fa-bolt',
+    color: '#f6821f'
+  },
+  {
+    id: 'google',
+    name: 'Google Public DNS',
+    primary: '8.8.8.8',
+    secondary: '8.8.4.4',
+    tagTr: 'Küresel Ağ • Yüksek Güvenilirlik',
+    tagEn: 'Global Network • High Reliability',
+    icon: 'fa-globe',
+    color: '#4285f4'
+  },
+  {
+    id: 'quad9',
+    name: 'Quad9 Security DNS',
+    primary: '9.9.9.9',
+    secondary: '149.112.112.112',
+    tagTr: 'Zararlı Yazılım & Oltalama Koruması',
+    tagEn: 'Malware & Phishing Protection',
+    icon: 'fa-shield-halved',
+    color: '#eb144c'
+  },
+  {
+    id: 'adguard',
+    name: 'AdGuard DNS',
+    primary: '94.140.14.14',
+    secondary: '94.140.15.15',
+    tagTr: 'Reklam & İzleyici Engelleyici',
+    tagEn: 'Ad & Tracker Blocker',
+    icon: 'fa-ban',
+    color: '#68bc71'
+  },
+  {
+    id: 'opendns',
+    name: 'OpenDNS (Cisco)',
+    primary: '208.67.222.222',
+    secondary: '208.67.220.220',
+    tagTr: 'Cisco Altyapısı • Güvenli & Hızlı',
+    tagEn: 'Cisco Umbrella • Secure & Fast',
+    icon: 'fa-network-wired',
+    color: '#ff7700'
+  },
+  {
+    id: 'controld',
+    name: 'Control D',
+    primary: '76.76.2.0',
+    secondary: '76.76.10.0',
+    tagTr: 'Kötü Amaçlı Yazılım Filtreleme',
+    tagEn: 'Malware & Threat Blocker',
+    icon: 'fa-lock',
+    color: '#00d2d3'
+  },
+  {
+    id: 'yandex',
+    name: 'Yandex DNS (Standart)',
+    primary: '77.88.8.8',
+    secondary: '77.88.8.1',
+    tagTr: 'Hızlı & Kararlı • DNSSEC Korumalı',
+    tagEn: 'Fast & Reliable • DNSSEC Protected',
+    icon: 'fa-globe',
+    color: '#ff3333'
+  }
+];
 
+let cachedNetworkInfo = null;
+let lastNetworkInfoFetchTime = 0;
 
+function fetchNetworkInfoAsync() {
+  return new Promise((resolve) => {
+    const psScript = `$a = Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | Select-Object -First 1; if ($a) { $dns = (Get-DnsClientServerAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4).ServerAddresses; $staticNs = (Get-ItemProperty "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters\\Interfaces\\$($a.InterfaceGuid)" -Name NameServer -ErrorAction SilentlyContinue).NameServer; $isDhcp = [string]::IsNullOrWhiteSpace($staticNs); [PSCustomObject]@{ name = $a.Name; desc = $a.InterfaceDescription; ifIndex = $a.ifIndex; dns = $dns; isDhcp = $isDhcp } | ConvertTo-Json -Compress } else { '{}' }`;
+    execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript], { windowsHide: true }, (err, stdout) => {
+      if (err || !stdout.trim()) {
+        return resolve({ success: false, error: err ? err.message : 'Aktif ağ bağdaştırıcısı bulunamadı' });
+      }
+      try {
+        const data = JSON.parse(stdout.trim());
+        const dnsList = Array.isArray(data.dns) ? data.dns : (data.dns ? [data.dns] : []);
+        const res = {
+          success: true,
+          adapterName: data.name,
+          adapterDesc: data.desc,
+          ifIndex: data.ifIndex,
+          currentDns: dnsList,
+          isDhcp: data.isDhcp === true
+        };
+        cachedNetworkInfo = res;
+        lastNetworkInfoFetchTime = Date.now();
+        resolve(res);
+      } catch (parseErr) {
+        resolve({ success: false, error: parseErr.message });
+      }
+    });
+  });
+}
 
+ipcMain.handle('dns-get-network-info', async (event, force = false) => {
+  const now = Date.now();
+  if (!force && cachedNetworkInfo && (now - lastNetworkInfoFetchTime < 20000)) {
+    return cachedNetworkInfo;
+  }
+  return fetchNetworkInfoAsync();
+});
 
+const { performance } = require('perf_hooks');
 
+ipcMain.handle('dns-run-benchmark', async (event, customCurrentDns = []) => {
+  const domainsToTest = ['google.com', 'cloudflare.com', 'microsoft.com', 'wikipedia.org', 'amazon.com'];
+  
+  // Warm-up query to wake up Windows network stack, ARP and sockets (prevents cold-start lag on the first provider)
+  try {
+    const warmupResolver = new DnsResolver();
+    warmupResolver.setServers(['8.8.8.8']);
+    await Promise.race([
+      warmupResolver.resolve4('google.com'),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 800))
+    ]).catch(() => {});
+  } catch (e) {
+    // ignore warmup error
+  }
+
+  let providers = [...POPULAR_DNS_PROVIDERS];
+  
+  if (customCurrentDns && customCurrentDns.length > 0) {
+    const currentIp = customCurrentDns[0];
+    const isAlreadyInList = providers.some(p => p.primary === currentIp);
+    if (!isAlreadyInList && currentIp && !currentIp.startsWith('127.')) {
+      providers.unshift({
+        id: 'current_dns',
+        name: 'Mevcut / ISP DNS (Current)',
+        primary: currentIp,
+        secondary: customCurrentDns[1] || '',
+        tagTr: 'Şu Anda Kullandığınız DNS',
+        tagEn: 'Your Current Active DNS',
+        icon: 'fa-wifi',
+        color: '#a55eea'
+      });
+    }
+  }
+
+  const results = [];
+
+  for (const p of providers) {
+    let totalMs = 0;
+    let successCount = 0;
+    const resolver = new DnsResolver();
+    try {
+      resolver.setServers([p.primary]);
+    } catch (e) {
+      // ignore
+    }
+
+    const domainMetrics = await Promise.all(domainsToTest.map(async (domain) => {
+      const startTime = performance.now();
+      let timeoutId;
+      try {
+        await Promise.race([
+          resolver.resolve4(domain),
+          new Promise((_, reject) => {
+            timeoutId = setTimeout(() => reject(new Error('Timeout')), 1500);
+          })
+        ]);
+        return performance.now() - startTime;
+      } catch (err) {
+        return null;
+      } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+      }
+    }));
+
+    for (const ms of domainMetrics) {
+      if (ms !== null) {
+        totalMs += ms;
+        successCount++;
+      }
+    }
+
+    const avgMs = successCount > 0 ? Math.round((totalMs / successCount) * 10) / 10 : 999;
+    const resItem = {
+      id: p.id,
+      name: p.name,
+      primary: p.primary,
+      secondary: p.secondary,
+      tagTr: p.tagTr,
+      tagEn: p.tagEn,
+      icon: p.icon,
+      color: p.color,
+      avgMs: avgMs,
+      successCount: successCount,
+      totalQueries: domainsToTest.length,
+      isTimeout: successCount === 0
+    };
+
+    results.push(resItem);
+    event.sender.send('dns-benchmark-progress', resItem);
+  }
+
+  results.sort((a, b) => a.avgMs - b.avgMs);
+  return { success: true, results };
+});
+
+const IPV4_REGEX = /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
+
+ipcMain.handle('dns-apply', async (event, { ifIndex, primaryDns, secondaryDns }) => {
+  return new Promise((resolve) => {
+    const idx = Number(ifIndex);
+    if (!Number.isInteger(idx) || idx <= 0 || typeof primaryDns !== 'string') {
+      return resolve({ success: false, error: 'Geçersiz parametreler.' });
+    }
+    const cleanPrimary = primaryDns.trim();
+    const cleanSecondary = secondaryDns ? String(secondaryDns).trim() : '';
+    if (!IPV4_REGEX.test(cleanPrimary) || (cleanSecondary && !IPV4_REGEX.test(cleanSecondary))) {
+      return resolve({ success: false, error: 'Geçersiz DNS IP adresi.' });
+    }
+    const dnsArrayStr = cleanSecondary ? `@('${cleanPrimary}', '${cleanSecondary}')` : `@('${cleanPrimary}')`;
+    const psScript = `Set-DnsClientServerAddress -InterfaceIndex ${idx} -ServerAddresses ${dnsArrayStr}; Clear-DnsClientCache`;
+
+    execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript], { windowsHide: true }, (err, stdout, stderr) => {
+      if (err) {
+        resolve({ success: false, error: stderr || err.message });
+      } else {
+        cachedNetworkInfo = null;
+        lastNetworkInfoFetchTime = 0;
+        resolve({ success: true });
+      }
+    });
+  });
+});
+
+ipcMain.handle('dns-reset-dhcp', async (event, ifIndex) => {
+  return new Promise((resolve) => {
+    const idx = Number(ifIndex);
+    if (!Number.isInteger(idx) || idx <= 0) {
+      return resolve({ success: false, error: 'Ağ adaptörü bulunamadı.' });
+    }
+    const psScript = `Set-DnsClientServerAddress -InterfaceIndex ${idx} -ResetServerAddresses; Clear-DnsClientCache`;
+    execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psScript], { windowsHide: true }, (err, stdout, stderr) => {
+      if (err) {
+        resolve({ success: false, error: stderr || err.message });
+      } else {
+        cachedNetworkInfo = null;
+        lastNetworkInfoFetchTime = 0;
+        resolve({ success: true });
+      }
+    });
+  });
+});
+
+ipcMain.handle('dns-flush-cache', async () => {
+  return new Promise((resolve) => {
+    exec('ipconfig /flushdns', { windowsHide: true }, (err, stdout) => {
+      if (err) {
+        exec('powershell -NoProfile -ExecutionPolicy Bypass -Command "Clear-DnsClientCache"', { windowsHide: true }, (psErr) => {
+          if (psErr) {
+            resolve({ success: false, error: err.message || psErr.message });
+          } else {
+            resolve({ success: true, output: 'Clear-DnsClientCache' });
+          }
+        });
+      } else {
+        resolve({ success: true, output: stdout });
+      }
+    });
+  });
+});
+
+// --- Multi-Audio Output Synchronizer IPC Handlers (Native WASAPI Bridge) ---
+let audioBridgeProcess = null;
+
+function getAudioBridgePath() {
+  const possiblePaths = [
+    path.join(process.resourcesPath || '', 'bin', 'AudioBridge.exe'),
+    path.join(__dirname, 'bin', 'AudioBridge.exe'),
+    path.join(app.getAppPath ? app.getAppPath() : '', 'bin', 'AudioBridge.exe'),
+    path.join(process.cwd(), 'bin', 'AudioBridge.exe'),
+    path.join(process.cwd(), 'ToolboxApp', 'bin', 'AudioBridge.exe'),
+    path.join(process.resourcesPath || '', 'app.asar.unpacked', 'bin', 'AudioBridge.exe')
+  ];
+  for (const p of possiblePaths) {
+    if (p && fsSync.existsSync(p)) return p;
+  }
+  return path.join(__dirname, 'bin', 'AudioBridge.exe');
+}
+
+app.on('will-quit', () => {
+  if (smartShutdownInterval) {
+    clearInterval(smartShutdownInterval);
+    smartShutdownInterval = null;
+  }
+  closeAllBlackoutWindows(false);
+  if (audioBridgeProcess) {
+    const procToKill = audioBridgeProcess;
+    audioBridgeProcess = null;
+    try {
+      if (procToKill.stdin && !procToKill.stdin.destroyed) {
+        procToKill.stdin.write('STOP\n');
+      }
+      procToKill.kill();
+    } catch (e) {}
+  }
+});
+
+ipcMain.handle('audio-sync-get-devices', async () => {
+  return new Promise((resolve) => {
+    const bridgePath = getAudioBridgePath();
+    if (!fsSync.existsSync(bridgePath)) {
+      console.warn('AudioBridge.exe not found at:', bridgePath);
+      return resolve({ success: false, error: 'AudioBridge.exe not found', devices: [] });
+    }
+
+    execFile(bridgePath, ['--list'], { windowsHide: true, encoding: 'utf8' }, (err, stdout) => {
+      if (err || !stdout || !stdout.trim()) {
+        console.error('AudioBridge --list error:', err);
+        return resolve({ success: false, error: err ? err.message : 'No output', devices: [] });
+      }
+      try {
+        const devices = JSON.parse(stdout.trim());
+        resolve({ success: true, devices });
+      } catch (parseErr) {
+        console.error('AudioBridge JSON parse error:', parseErr, stdout);
+        resolve({ success: false, error: parseErr.message, devices: [] });
+      }
+    });
+  });
+});
+
+ipcMain.handle('audio-sync-start', async (event, targetIds = []) => {
+  return new Promise((resolve) => {
+    if (!targetIds || targetIds.length === 0) {
+      return resolve({ success: false, error: 'No target devices specified' });
+    }
+
+    if (audioBridgeProcess) {
+      try {
+        audioBridgeProcess.stdin.write('STOP\n');
+        audioBridgeProcess.kill();
+      } catch (e) {}
+      audioBridgeProcess = null;
+    }
+
+    const bridgePath = getAudioBridgePath();
+    if (!fsSync.existsSync(bridgePath)) {
+      return resolve({ success: false, error: 'AudioBridge.exe bulunamadı.' });
+    }
+    const args = ['--stream', ...targetIds];
+
+    let resolved = false;
+    let currentProc = null;
+    try {
+      currentProc = spawn(bridgePath, args, { windowsHide: true });
+      audioBridgeProcess = currentProc;
+    } catch (e) {
+      return resolve({ success: false, error: e.message });
+    }
+
+    currentProc.on('error', (err) => {
+      if (audioBridgeProcess === currentProc) audioBridgeProcess = null;
+      if (!resolved) {
+        resolved = true;
+        resolve({ success: false, error: err.message });
+      }
+    });
+
+    currentProc.stdout.on('data', (data) => {
+      const lines = data.toString().split(/\r?\n/);
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed === 'STATUS: RUNNING') {
+          if (!resolved) {
+            resolved = true;
+            resolve({ success: true });
+          }
+        } else if (trimmed.startsWith('FATAL_ERROR:')) {
+          if (!resolved) {
+            resolved = true;
+            resolve({ success: false, error: trimmed });
+          }
+        }
+      }
+    });
+
+    currentProc.stderr.on('data', (data) => {
+      console.warn('AudioBridge stderr:', data.toString());
+    });
+
+    currentProc.on('close', (code) => {
+      if (audioBridgeProcess === currentProc) {
+        audioBridgeProcess = null;
+      }
+      if (!resolved) {
+        resolved = true;
+        resolve({ success: false, error: `Process exited with code ${code}` });
+      }
+    });
+
+    setTimeout(() => {
+      if (!resolved) {
+        resolved = true;
+        resolve({ success: true });
+      }
+    }, 3000);
+  });
+});
+
+ipcMain.handle('audio-sync-stop', async () => {
+  if (audioBridgeProcess) {
+    const procToStop = audioBridgeProcess;
+    audioBridgeProcess = null;
+    try {
+      if (procToStop.stdin && !procToStop.stdin.destroyed) {
+        procToStop.stdin.write('STOP\n');
+      }
+    } catch (e) {}
+    setTimeout(() => {
+      try {
+        if (!procToStop.killed) procToStop.kill();
+      } catch (e) {}
+    }, 400);
+  }
+  return { success: true };
+});
+
+ipcMain.handle('audio-sync-set-volume', async (event, { id, volume }) => {
+  const safeVol = Math.max(0, Math.min(100, Number(volume) || 0));
+  if (audioBridgeProcess && audioBridgeProcess.stdin && !audioBridgeProcess.stdin.destroyed) {
+    try {
+      audioBridgeProcess.stdin.write(`VOL ${id || 'default'} ${safeVol}\n`);
+      return { success: true };
+    } catch (e) {}
+  }
+  return new Promise((resolve) => {
+    const bridgePath = getAudioBridgePath();
+    if (!fsSync.existsSync(bridgePath)) return resolve({ success: false });
+    execFile(bridgePath, ['--set-volume', id || 'default', String(safeVol)], { windowsHide: true }, () => {
+      resolve({ success: true });
+    });
+  });
+});
+
+ipcMain.handle('audio-sync-set-mute', async (event, { id, mute }) => {
+  if (audioBridgeProcess && audioBridgeProcess.stdin && !audioBridgeProcess.stdin.destroyed) {
+    try {
+      audioBridgeProcess.stdin.write(`MUTE ${id || 'default'} ${mute ? 1 : 0}\n`);
+      return { success: true };
+    } catch (e) {}
+  }
+  return new Promise((resolve) => {
+    const bridgePath = getAudioBridgePath();
+    if (!fsSync.existsSync(bridgePath)) return resolve({ success: false });
+    execFile(bridgePath, ['--set-mute', id || 'default', mute ? '1' : '0'], { windowsHide: true }, () => {
+      resolve({ success: true });
+    });
+  });
+});
+
+ipcMain.handle('audio-sync-play-chime', async (event, deviceId) => {
+  return new Promise((resolve) => {
+    const bridgePath = getAudioBridgePath();
+    if (!fsSync.existsSync(bridgePath)) return resolve({ success: false, error: 'AudioBridge.exe not found' });
+    execFile(bridgePath, ['--chime', deviceId || 'default'], { windowsHide: true }, (err) => {
+      if (err) {
+        resolve({ success: false, error: err.message });
+      } else {
+        resolve({ success: true });
+      }
+    });
+  });
+});
+
+// --- Display Blackout & Sleep Manager Handlers ---
+let blackoutWindows = [];
+let blackoutTimer = null;
+let blackoutTimerRemaining = 0;
+let blackoutTargetDisplayIds = [];
+let blackoutOptions = {};
+
+let cachedEdidNames = null;
+let lastEdidFetchTime = 0;
+
+async function getEdidMonitorNames() {
+  const now = Date.now();
+  if (cachedEdidNames && (now - lastEdidFetchTime < 60000)) {
+    return cachedEdidNames;
+  }
+  try {
+    const psScript = `
+$res = @()
+Get-ItemProperty 'HKLM:\\SYSTEM\\CurrentControlSet\\Enum\\DISPLAY\\*\\*\\Device Parameters' -ErrorAction SilentlyContinue | ForEach-Object {
+    if ($_.EDID) {
+        $b = $_.EDID
+        for ($i = 54; $i -le 108; $i += 18) {
+            if ($b[$i] -eq 0 -and $b[$i+1] -eq 0 -and $b[$i+3] -eq 0xFC) {
+                $chars = @()
+                for ($j = $i + 5; $j -le $i + 17; $j++) {
+                    if ($b[$j] -ge 32 -and $b[$j] -le 126) { $chars += [char]$b[$j] }
+                }
+                $res += (-join $chars).Trim()
+            }
+        }
+    }
+}
+$res | Select-Object -Unique | ConvertTo-Json -Compress
+`;
+    const b64 = Buffer.from(psScript, 'utf16le').toString('base64');
+    const { stdout } = await execFilePromise('powershell.exe', [
+      '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-EncodedCommand', b64
+    ], { encoding: 'utf8', windowsHide: true, timeout: 4000 });
+    if (stdout && stdout.trim()) {
+      const parsed = JSON.parse(stdout.trim());
+      cachedEdidNames = Array.isArray(parsed) ? parsed : (typeof parsed === 'string' ? [parsed] : []);
+      lastEdidFetchTime = Date.now();
+      return cachedEdidNames;
+    }
+  } catch (e) {}
+  return [];
+}
+
+function getSingleTargetHwnd() {
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      const buf = mainWindow.getNativeWindowHandle();
+      if (buf && buf.length >= 8) return buf.readBigInt64LE(0);
+      if (buf && buf.length >= 4) return buf.readInt32LE(0);
+    }
+  } catch (e) {}
+  try {
+    if (koffiLoaded && GetDesktopWindow) {
+      const desk = GetDesktopWindow();
+      if (desk) return desk;
+    }
+  } catch (e) {}
+  return null;
+}
+
+function sendHardwareMonitorSleep() {
+  // 1000ms delay so click release and micro mouse movement finish completely before monitor power-off
+  setTimeout(() => {
+    try {
+      initKoffi();
+      if (koffiLoaded && PostMessageA) {
+        PostMessageA(0xffff, 0x0112, 0xf170, 2);
+        return;
+      }
+    } catch (e) {}
+
+    try {
+      const ps = `(Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(int hWnd, int hMsg, int wParam, int lParam);' -Name 'W' -Namespace 'U' -PassThru)::PostMessage(0xffff, 0x0112, 0xf170, 2)`;
+      execFile('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', ps], { windowsHide: true });
+    } catch (err) {
+      console.error('sendHardwareMonitorSleep fallback error:', err);
+    }
+  }, 1000);
+
+  return { success: true };
+}
+
+app.whenReady().then(() => {
+  const handleWake = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try {
+        mainWindow.webContents.invalidate();
+      } catch (e) {}
+      if (blackoutWindows.length === 0 && !blackoutTimer) {
+        mainWindow.webContents.send('display-blackout-status', { active: false, timerActive: false, remaining: 0 });
+      }
+    }
+  };
+  powerMonitor.on('resume', handleWake);
+  powerMonitor.on('unlock-screen', handleWake);
+});
+
+function closeAllBlackoutWindows(notify = true) {
+  if (blackoutTimer) {
+    clearInterval(blackoutTimer);
+    blackoutTimer = null;
+    blackoutTimerRemaining = 0;
+  }
+  const winsToClose = blackoutWindows;
+  blackoutWindows = [];
+  for (const win of winsToClose) {
+    try {
+      if (!win.isDestroyed()) {
+        win.destroy();
+      }
+    } catch (e) {}
+  }
+  if (notify && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('display-blackout-status', { active: false, timerActive: false, remaining: 0 });
+  }
+}
+
+function launchBlackoutOverlays(displayIds, options = {}) {
+  closeAllBlackoutWindows(false);
+  const { screen } = require('electron');
+  const allDisplays = screen.getAllDisplays();
+  const targets = (displayIds && displayIds.length > 0)
+    ? allDisplays.filter(d => displayIds.includes(d.id) || displayIds.includes(String(d.id)))
+    : allDisplays;
+
+  const wakeOnMove = options.wakeOnMouseMove !== false;
+
+  targets.forEach(display => {
+    try {
+      const win = new BrowserWindow({
+        x: display.bounds.x,
+        y: display.bounds.y,
+        width: display.bounds.width,
+        height: display.bounds.height,
+        frame: false,
+        show: false,
+        transparent: false,
+        backgroundColor: '#000000',
+        alwaysOnTop: true,
+        skipTaskbar: true,
+        resizable: false,
+        movable: false,
+        fullscreen: true,
+        simpleFullscreen: true,
+        fullscreenable: true,
+        thickFrame: false,
+        roundedCorners: false,
+        hasShadow: false,
+        enableLargerThanScreen: true,
+        autoHideMenuBar: true,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true
+        }
+      });
+
+      win.setAlwaysOnTop(true, 'screen-saver');
+      win.setVisibleOnAllWorkspaces(true);
+      win.setBounds(display.bounds);
+
+      const dict = trayLabelsGlobal || {};
+      const rawHintText = wakeOnMove
+        ? (dict.display_overlay_wake_hint || 'Uyanmak için herhangi bir tuşa basın veya fareyi hareket ettirin')
+        : (dict.display_overlay_wake_hint_click || 'Uyanmak için herhangi bir tuşa basın veya fareyle tıklayın');
+      const safeHintText = String(rawHintText)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+      const html = `<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html, body {
+      width:100vw; height:100vh;
+      min-width:100vw; min-height:100vh;
+      background:#000000;
+      overflow:hidden;
+      cursor:none;
+      user-select:none;
+    }
+    #hint {
+      position:absolute;
+      bottom:48px;
+      left:50%;
+      transform:translateX(-50%);
+      color:rgba(255,255,255,0.45);
+      font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+      font-size:20px;
+      font-weight:500;
+      letter-spacing:0.6px;
+      pointer-events:none;
+      transition:opacity 1s ease;
+      text-align:center;
+      white-space:nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="hint">${safeHintText}</div>
+  <script>
+    setTimeout(() => {
+      const h = document.getElementById('hint');
+      if (h) h.style.opacity = '0';
+    }, 6500);
+
+    const closeMe = () => {
+      window.close();
+    };
+
+    window.addEventListener('keydown', () => closeMe());
+    window.addEventListener('mousedown', () => closeMe());
+    ${wakeOnMove ? `
+    let moveCount = 0;
+    window.addEventListener('mousemove', () => {
+      moveCount++;
+      if (moveCount > 8) closeMe();
+    });
+    ` : ''}
+  </script>
+</body>
+</html>`;
+
+      win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+
+      win.once('ready-to-show', () => {
+        win.setBounds(display.bounds);
+        win.setFullScreen(true);
+        win.show();
+        win.focus();
+      });
+
+      win.on('closed', () => {
+        closeAllBlackoutWindows(true);
+      });
+
+      blackoutWindows.push(win);
+    } catch (err) {
+      console.error('Failed to create blackout window for display:', display.id, err);
+    }
+  });
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('display-blackout-status', { active: true, timerActive: false, remaining: 0 });
+  }
+}
+
+ipcMain.handle('display-get-all', async () => {
+  try {
+    const { screen } = require('electron');
+    const displays = screen.getAllDisplays();
+    const primary = screen.getPrimaryDisplay();
+    const edidNames = await getEdidMonitorNames();
+
+    return displays.map((d, index) => {
+      let displayName = d.label;
+      if (!displayName || displayName === 'Generic PnP Monitor' || displayName === 'Display') {
+        if (edidNames[index]) {
+          displayName = edidNames[index];
+        } else {
+          displayName = `Monitör ${index + 1}`;
+        }
+      }
+
+      return {
+        id: d.id,
+        name: displayName,
+        isPrimary: d.id === primary.id,
+        bounds: d.bounds,
+        width: d.bounds.width,
+        height: d.bounds.height,
+        refreshRate: d.displayFrequency || 60,
+        scaleFactor: d.scaleFactor || 1,
+        rotation: d.rotation || 0
+      };
+    });
+  } catch (err) {
+    console.error('display-get-all error:', err);
+    return [];
+  }
+});
+
+ipcMain.handle('display-start-blackout', async (event, { displayIds = [], mode = 'overlay', timerSeconds = 0, wakeOnMouseMove = true } = {}) => {
+  closeAllBlackoutWindows(false);
+
+  blackoutTargetDisplayIds = displayIds;
+  blackoutOptions = { mode, wakeOnMouseMove };
+
+  if (timerSeconds && timerSeconds > 0) {
+    blackoutTimerRemaining = timerSeconds;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('display-blackout-status', { active: false, timerActive: true, remaining: blackoutTimerRemaining });
+    }
+
+    blackoutTimer = setInterval(() => {
+      blackoutTimerRemaining--;
+      if (blackoutTimerRemaining <= 0) {
+        clearInterval(blackoutTimer);
+        blackoutTimer = null;
+        if (mode === 'sleep') {
+          sendHardwareMonitorSleep();
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('display-blackout-status', { active: false, timerActive: false, remaining: 0 });
+          }
+        } else {
+          launchBlackoutOverlays(blackoutTargetDisplayIds, blackoutOptions);
+        }
+      } else {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('display-blackout-status', { active: false, timerActive: true, remaining: blackoutTimerRemaining });
+        }
+      }
+    }, 1000);
+
+    return { success: true, timerActive: true, remaining: timerSeconds };
+  } else {
+    if (mode === 'sleep') {
+      sendHardwareMonitorSleep();
+      return { success: true, mode: 'sleep' };
+    } else {
+      launchBlackoutOverlays(displayIds, { wakeOnMouseMove });
+      return { success: true, mode: 'overlay' };
+    }
+  }
+});
+
+ipcMain.handle('display-stop-blackout', async () => {
+  closeAllBlackoutWindows(true);
+  return { success: true };
+});
+
+ipcMain.handle('display-sleep-all', async () => {
+  return sendHardwareMonitorSleep();
+});

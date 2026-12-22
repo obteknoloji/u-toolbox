@@ -6,6 +6,9 @@
   <a href="https://github.com/obteknoloji/u-toolbox/releases/latest">
     <img src="https://img.shields.io/github/v/release/obteknoloji/u-toolbox?label=version&color=blue" alt="Latest Release">
   </a>
+  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/obteknoloji/UToolbox">
+    <img src="https://img.shields.io/badge/winget-obteknoloji.UToolbox-0078d7?logo=windows&logoColor=white" alt="winget">
+  </a>
   <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License">
   <img src="https://img.shields.io/badge/platform-Windows_11-0078d7" alt="Platform">
 </p>
@@ -14,6 +17,23 @@
 **Ü Toolbox**, Windows 11 deneyiminizi iyileştirmek, gizliliğinizi artırmak ve sistem performansını maksimize etmek için özel olarak tasarlanmış **açık kaynaklı** bir araç setidir. Ağır sistem programlarına ihtiyaç duymadan, modern bir arayüz ile bilgisayarınızın kontrolünü tamamen elinize alın.
 
 <img src="https://raw.githubusercontent.com/obteknoloji/u-toolbox/refs/heads/main/preview.png">
+
+## 📥 Kurulum
+
+### 🚀 Windows Package Manager (winget) ile Kurulum (Önerilen)
+Komut İstemi (CMD) veya PowerShell üzerinden tek komutla hızlıca kurabilirsiniz:
+
+```powershell
+winget install obteknoloji.UToolbox
+```
+
+> **Mevcut sürümü güncellemek için:**
+> ```powershell
+> winget upgrade obteknoloji.UToolbox
+> ```
+
+### 📦 Manuel Kurulum (.exe)
+En son sürüm kurulum dosyasını doğrudan [Releases](https://github.com/obteknoloji/u-toolbox/releases/latest) sayfasından `u-toolbox-setup-X.X.X.exe` olarak indirip çalıştırabilirsiniz.
 
 ## Öne Çıkan Özellikler
 
@@ -36,6 +56,9 @@
 - **Gömülü Bileşen Yönetimi (Debloat):** Microsoft Edge ve OneDrive gibi yerleşik bileşenlerin durumunu denetleyin ve sistemden arındırın.
 
 ### 🛠️ Gelişmiş Sistem Araçları
+- **Akıllı DNS Testi & Hızlandırıcı:** Popüler ve güvenilir global DNS sağlayıcılarının (Cloudflare, Google, Quad9, AdGuard, Control D, OpenDNS, Yandex) yanıt sürelerini canlı yarış simülasyonuyla milisaniye (ping) hassasiyetinde test edin. En hızlı DNS sunucusunu tek tıkla ağ bağdaştırıcınıza uygulayın, DNS önbelleğini temizleyin veya dilediğiniz zaman tek tıkla otomatik DHCP yapılandırmasına geri dönün.
+- **Çoklu Ses Çıkışı & Eşitleyici:** Windows sesini (kulaklık, hoparlörlü monitörler, televizyon, harici USB/Bluetooth ses aygıtları vb.) milisaniyelik gecikmeyle aynı anda birden fazla ses çıkış aygıtına canlı olarak aktarın. Donanımsal WASAPI Loopback teknolojisiyle çalışan yerel ses köprüsü sayesinde her aygıtın ses düzeyini bağımsız ayarlayın, dinamik simgeli akıllı susturma uygulayın ve test tonuyla doğrulayın.
+- **Monitör Karartıcı & Dinlendirici (Display Blackout):** Çoklu ekran kurulumlarında istediğiniz monitörleri bağımsız olarak siyah perdeyle karartın veya tüm ekranları zaman ayarlı olarak uyutun. Pencerelerinizin yeri bozulmaz, OLED ekranlarda tam siyah ve piksel dinlenmesi sağlanır; fareyi hareket ettirince veya tuşa basınca ekran anında uyanır.
 - **Toplu Program Kurucu (Winget):** Geliştirici ortamları, tarayıcılar, oyun platformları ve yardımcı araçları resmi Microsoft Winget deposu üzerinden tek tıkla, sessiz ve güvenli şekilde kurun.
 - **Klasör Sıkıştırıcı (Compact OS Engine):** Oyun ve uygulama dizinlerini performans veya dosya bütünlüğü kaybı yaşamadan Windows'un yerel sıkıştırma algoritmalarıyla (XPRESS4K, XPRESS8K, XPRESS16K, LZX) sıkıştırarak disk alanından tasarruf edin.
 - **Masaüstü Düzen Yöneticisi:** Masaüstü simge yerleşimlerinizi profiller halinde yedekleyin; çözünürlük veya monitör değişimlerinde bozulan simge dizilimlerini saniyeler içinde geri yükleyin.
@@ -51,7 +74,7 @@
 - **Tam Çoklu Dil Desteği:** Türkçe ve İngilizce dil seçenekleri arasında anında dinamik geçiş.
 - **Dahili Güncelleme Denetleyicisi:** Yeni sürümleri doğrudan uygulama içinden kontrol edin ve güncelleyin.
 ---
-## Geliştirme ve Kurulum
+## 💻 Geliştirme ve Kaynak Koddan Derleme
 Projeyi kendi bilgisayarınızda çalıştırmak veya geliştirmeye katkıda bulunmak için aşağıdaki adımları izleyin.
 ### Gereksinimler
 - [Node.js](https://nodejs.org/) (Sürüm 18+ önerilir)
@@ -84,6 +107,7 @@ Bu işlem tamamlandığında proje klasörünün içindeki release klasöründe 
 - Vanilla JS & CSS3: Saf ve yüksek performanslı, framework-bağımsız ön yüz donanımı.
 - Koffi(FFI): Windows'un kalbine C/C++ hızında doğrudan erişim sağlayan ultra hızlı Foreign Function Interface kütüphanesi
 - Windows Native APIs: Kernel32.dll, Ntdll.dll, Advapi32.dll, Psapi.dll
+- C# / WASAPI CoreAudio Engine (AudioBridge): Doğrudan Windows ses alt sistemine bağlanan bağımsız, sıfır gecikmeli loopback capture ve render köprüsü.
 
 ## Katkıda Bulunma
 Bu proje topluluğa açıktır! Herhangi bir eksiği tamamlayabilir, hata bildirebilir (Issues) veya yeni bir özellik ekleyip çekme isteği (Pull Request) gönderebilirsiniz. Yeni ince ayarlar ve araçlar eklemek için her zaman açığız.

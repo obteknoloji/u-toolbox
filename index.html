@@ -4,7 +4,6 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./src/style.css" />
   <title>Ü Toolbox</title>
 </head>
@@ -453,6 +452,55 @@
             <button class="btn btn-primary" id="btn-open-quick-install" style="width:220px; padding:12px 24px; white-space:nowrap; font-weight:600;" data-i18n="tool_quick_install_btn">Kurucuyu Aç</button>
           </div>
 
+          <!-- Akıllı DNS Testi & Hızlandırıcı Kartı -->
+          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(0, 242, 254, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(0, 242, 254, 0.2); gap: 20px;">
+            <div style="display:flex; align-items:center; gap:16px;">
+              <div class="card-icon" style="margin-bottom:0; color:#00f2fe;"><i class="fa-solid fa-gauge-high"></i></div>
+              <div class="card-info" style="text-align:left;">
+                <h3 style="margin-bottom:6px; display:flex; align-items:center; gap:8px;">
+                  <span class="badge-tool-new badge-cyan"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3Q10 13 20 13Q10 13 10 23Q10 13 0 13Q10 13 10 3ZM18 1Q18 5 22 5Q18 5 18 9Q18 5 14 5Q18 5 18 1Z"/></svg> <span data-i18n="badge_new_text">YENİ</span></span>
+                  <span data-i18n="tool_dns_benchmark_title">Akıllı DNS Testi & Hızlandırıcı (DNS Benchmark)</span>
+                </h3>
+                <p style="font-size:13px; max-width:550px; line-height:1.5;" data-i18n="tool_dns_benchmark_desc">Dünyanın en popüler ve güvenli DNS sağlayıcılarını gerçek zamanlı gecikme yarışına sokun, en hızlısını bulun ve tek tıkla uygulayın.</p>
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btn-open-dns-benchmark" style="width:220px; padding:12px 24px; white-space:nowrap; font-weight:600;" data-i18n="tool_dns_benchmark_btn">DNS Aracını Aç</button>
+          </div>
+
+          <!-- Çoklu Ses Çıkışı & Eşitleyici Kartı -->
+          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(235, 20, 76, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(235, 20, 76, 0.2); gap: 20px;">
+            <div style="display:flex; align-items:center; gap:16px;">
+              <div class="card-icon" style="margin-bottom:0; color:#eb144c; display:flex; align-items:center; justify-content:center;">
+                <i class="fa-solid fa-headphones-simple"></i>
+              </div>
+              <div class="card-info" style="text-align:left;">
+                <h3 style="margin-bottom:6px; display:flex; align-items:center; gap:8px;">
+                  <span class="badge-tool-new badge-crimson"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3Q10 13 20 13Q10 13 10 23Q10 13 0 13Q10 13 10 3ZM18 1Q18 5 22 5Q18 5 18 9Q18 5 14 5Q18 5 18 1Z"/></svg> <span data-i18n="badge_new_text">YENİ</span></span>
+                  <span data-i18n="tool_audio_sync_title">Çoklu Ses Çıkışı & Eşitleyici (Dual Audio)</span>
+                </h3>
+                <p style="font-size:13px; max-width:550px; line-height:1.5;" data-i18n="tool_audio_sync_desc">Bilgisayara bağlı kulaklık, hoparlör ve harici ses aygıtlarından aynı anda senkronize ses çıkışı alın ve ses düzeylerini bağımsız yönetin.</p>
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btn-open-audio-sync" style="width:220px; padding:12px 24px; white-space:nowrap; font-weight:600;" data-i18n="tool_audio_sync_btn">Ses Aracını Aç</button>
+          </div>
+
+          <!-- Monitör Karartıcı & Dinlendirici Kartı -->
+          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(108, 92, 231, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(108, 92, 231, 0.2); gap: 20px;">
+            <div style="display:flex; align-items:center; gap:16px;">
+              <div class="card-icon" style="margin-bottom:0; color:#6c5ce7; display:flex; align-items:center; justify-content:center;">
+                <i class="fa-solid fa-moon"></i>
+              </div>
+              <div class="card-info" style="text-align:left;">
+                <h3 style="margin-bottom:6px; display:flex; align-items:center; gap:8px;">
+                  <span class="badge-tool-new badge-purple"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3Q10 13 20 13Q10 13 10 23Q10 13 0 13Q10 13 10 3ZM18 1Q18 5 22 5Q18 5 18 9Q18 5 14 5Q18 5 18 1Z"/></svg> <span data-i18n="badge_new_text">YENİ</span></span>
+                  <span data-i18n="tool_display_blackout_title">Monitör Karartıcı & Dinlendirici (Display Blackout)</span>
+                </h3>
+                <p style="font-size:13px; max-width:550px; line-height:1.5;" data-i18n="tool_display_blackout_desc">Seçili monitörleri bağımsız karartın veya tüm ekranları zaman ayarlı olarak uyutun; pencereleriniz bozulmadan dinlenin.</p>
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btn-open-display-blackout" style="width:220px; padding:12px 24px; white-space:nowrap; font-weight:600;" data-i18n="tool_display_blackout_btn">Karartıcıyı Aç</button>
+          </div>
+
           <!-- V-Manager Kartı -->
           <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(50, 205, 50, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(50, 205, 50, 0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
@@ -460,7 +508,10 @@
                 <img src="./v-manager-logo.png" alt="V-Manager" style="width:32px; height:32px; object-fit:contain; filter: drop-shadow(0 0 8px rgba(50,205,50,0.5));">
               </div>
               <div class="card-info" style="text-align:left;">
-                <h3 style="margin-bottom:6px; display:flex; align-items:center; gap:8px;"><span data-i18n="tool_vmanager_title">V-Manager</span> <span data-i18n="tool_vmanager_badge" style="background: rgba(50,205,50,0.15); color: #32CD32; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; border: 1px solid rgba(50,205,50,0.3);"><i class='fa-solid fa-star'></i> Onursal Atıf</span></h3>
+                <h3 style="margin-bottom:6px; display:flex; align-items:center; gap:8px;">
+                  <span data-i18n="tool_vmanager_badge" style="background: rgba(50,205,50,0.15); color: #32CD32; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; border: 1px solid rgba(50,205,50,0.3); display: inline-flex; align-items: center; gap: 5px; line-height: 1.2;"><i class='fa-solid fa-star'></i> Onursal Atıf</span>
+                  <span data-i18n="tool_vmanager_title">V-Manager</span>
+                </h3>
                 <p style="font-size:13px; max-width:550px; line-height:1.5;" data-i18n="tool_vmanager_desc">V-Manager, DLSS Enabler ve Optiscaler gibi FPS arttıran modların bir yönetim uygulaması.</p>
               </div>
             </div>
@@ -663,7 +714,7 @@
               <div class="shut-smart-box" style="background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 16px;">
                 <div style="font-size: 15px; line-height: 2.0; color: var(--text-main); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px;">
                   <span data-i18n="shut_smart_txt1">İndirme hızı</span>
-                  <input type="number" id="shut-smart-mb" min="0" step="0.1" value="1.0" class="form-input shut-smart-input" style="width: 70px; padding: 6px 10px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: var(--primary); font-weight: bold; border-radius: 6px; text-align: center; font-size: 15px; margin: 0 4px;">
+                  <input type="number" id="shut-smart-mb" min="0.1" step="0.1" value="1.0" class="form-input shut-smart-input" style="width: 70px; padding: 6px 10px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: var(--primary); font-weight: bold; border-radius: 6px; text-align: center; font-size: 15px; margin: 0 4px;">
                   <span data-i18n="shut_smart_txt2">MB/s altına düştüğünde ve bu durum kesintisiz</span>
                   <input type="number" id="shut-smart-dur" min="1" max="1440" value="5" class="form-input shut-smart-input" style="width: 70px; padding: 6px 10px; background: rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.1); color: var(--primary); font-weight: bold; border-radius: 6px; text-align: center; font-size: 15px; margin: 0 4px;">
                   <span data-i18n="shut_smart_txt3">dakika sürdüğünde, bilgisayarı</span>
@@ -705,7 +756,7 @@
       <!-- Auto RAM Manager Subview -->
       <section id="subview-auto-ram" class="sub-view">
         <header class="view-header" style="display:flex; align-items:center; gap:16px;">
-          <button id="btn-back-auto-ram" class="btn-icon" style="background:transparent; border:none; color:var(--text-main); font-size:28px; cursor:pointer; padding:4px 8px; border-radius:8px; transition:0.2s;" data-i18n="btn_back">/button>
+          <button id="btn-back-auto-ram" class="btn-icon" style="background:transparent; border:none; color:var(--text-main); font-size:28px; cursor:pointer; padding:4px 8px; border-radius:8px; transition:0.2s;" data-i18n="btn_back">←</button>
           <div>
             <h1 style="margin-bottom:4px; font-size:26px;" data-i18n="sub_auto_ram_t">Otomatik RAM Temizliği</h1>
             <p style="font-size:14px; color:var(--text-muted);" data-i18n="sub_auto_ram_p">Performans / Otomatik RAM Yönetimi</p>
@@ -767,7 +818,7 @@
       <!-- Masaüstü Düzen Yöneticisi Alt Sayfası -->
       <section id="subview-desktop-layouts" class="view">
         <header class="view-header" style="display:flex; align-items:center; gap:16px;">
-          <button id="btn-back-desktop-layout" class="btn-icon" style="background:transparent; border:none; color:var(--text-main); font-size:28px; cursor:pointer; padding:4px 8px; border-radius:8px; transition:0.2s;" data-i18n="btn_back"> </button>
+          <button id="btn-back-desktop-layout" class="btn-icon" style="background:transparent; border:none; color:var(--text-main); font-size:28px; cursor:pointer; padding:4px 8px; border-radius:8px; transition:0.2s;" data-i18n="btn_back">←</button>
           <div>
             <h1 style="margin-bottom:4px; font-size:26px;" data-i18n="tools_desktop_layout_title">Masaüstü Düzen Yöneticisi</h1>
             <p style="font-size:14px; color:var(--text-muted);" data-i18n="sub_dl_p">Sistem Araçları / Masaüstü Düzenleri</p>
@@ -825,7 +876,7 @@
       <p style="color:var(--text-muted); font-size:16px; margin-bottom: 40px; line-height:1.6;" data-i18n="msg_shred_warning">Seçilen dosya veya klasör kalıcı olarak silinecek ve geri getirilemeyecektir. Devam etmek istediğinizden emin misiniz?</p>
 
       <div style="display:flex; flex-direction: column; gap:16px; align-items:center; justify-content:center;">
-        <button class="btn btn-danger glow-effect" id="btn-shred-confirm" style="width:380px; padding:15px 0; font-weight:700; font-size:16px;" data-i18n="sec_shred_btn"><span style="margin-right:10px;"><i class="fa-solid fa-shield"></i></span> <span class="i18n-text" data-i18n="sec_shred_btn">Dosya / Klasör Seç</span></button>
+        <button class="btn btn-danger glow-effect" id="btn-shred-confirm" style="width:380px; padding:15px 0; font-weight:700; font-size:16px;" data-i18n="sec_shred_btn"><span style="margin-right:10px;"><i class="fa-solid fa-shield"></i></span> <span class="i18n-text">Dosya / Klasör Seç</span></button>
         <button class="btn btn-secondary" id="btn-shred-cancel" style="width:200px; padding:10px 0; font-size:13px; opacity:0.8;" data-i18n="btn_back">← Vazgeç</button>
       </div>
     </div>
@@ -1107,7 +1158,7 @@
   <!-- Alt Sayfa: Görev Zamanlayıcı -->
   <section id="subview-task-scheduler" class="sub-view" style="overflow-y:auto;">
     <header class="view-header" style="display:flex; align-items:center; gap:16px;">
-      <button id="btn-back-task-scheduler" class="btn-icon" style="background:transparent; border:none; color:var(--text-main); font-size:28px; cursor:pointer; padding:4px 8px; border-radius:8px; transition:0.2s;" data-i18n="btn_back"> </button>
+      <button id="btn-back-task-scheduler" class="btn-icon" style="background:transparent; border:none; color:var(--text-main); font-size:28px; cursor:pointer; padding:4px 8px; border-radius:8px; transition:0.2s;" data-i18n="btn_back">←</button>
       <div>
         <h1 style="margin-bottom:4px; font-size:26px;" data-i18n="ts_subview_title">Görev Zamanlayıcı</h1>
         <p style="font-size:14px; color:var(--text-muted);" data-i18n="ts_subview_desc">Windows Görev Zamanlayıcı altyapısı ile otomasyonları yönetin.</p>
@@ -1350,6 +1401,227 @@
     <div id="fc-history-list" style="margin: 32px auto 0 auto; max-width: 1100px; display:flex; flex-direction:column; gap:16px; padding-bottom:60px;"><!-- JavaScript will inject cards here --></div>
   </section>
 
+  <!-- Akıllı DNS Testi ve Değiştirici Alt Görünümü -->
+  <section id="subview-dns-benchmark" class="sub-view" style="overflow-y:auto; padding:32px;">
+    <header class="view-header" style="display:flex; align-items:center; gap:16px; max-width:1100px; margin: 0 auto;">
+      <button id="btn-back-dns-benchmark" class="btn-icon" style="background:transparent; border:none; color:var(--text-main); font-size:28px; cursor:pointer; padding:4px 8px; border-radius:8px; transition:0.2s;" data-i18n="btn_back">←</button>
+      <div>
+        <h1 style="margin-bottom:4px; font-size:26px;" data-i18n="sub_dns_title">Akıllı DNS Testi & Hızlandırıcı</h1>
+        <p style="font-size:14px; color:var(--text-muted);" data-i18n="sub_dns_desc">Canlı DNS gecikme yarışı ve tek tıkla ağ optimizasyonu</p>
+      </div>
+    </header>
+
+    <div style="margin: 28px auto 0 auto; max-width: 1100px; display:flex; flex-direction:column; gap:20px; padding-bottom:60px;">
+      
+      <!-- Ağ Durumu & Hızlı Aksiyon Kartı -->
+      <div class="glass-panel" style="padding:24px; border-radius:14px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:20px;">
+        <div style="display:flex; align-items:center; gap:16px;">
+          <div style="width:48px; height:48px; border-radius:12px; background:rgba(0, 242, 254, 0.12); color:#00f2fe; display:flex; align-items:center; justify-content:center; font-size:22px;">
+            <i class="fa-solid fa-network-wired"></i>
+          </div>
+          <div>
+            <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase; font-weight:600; letter-spacing:0.5px;" data-i18n="dns_active_adapter_lbl">Aktif Ağ Bağdaştırıcısı</div>
+            <div id="dns-active-adapter-name" style="font-size:16px; font-weight:700; color:var(--text-main); margin-top:2px;">Taranıyor...</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
+              <span data-i18n="dns_current_lbl">Mevcut DNS:</span> <span id="dns-current-val" style="color:var(--primary); font-weight:600;">--</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="dns-header-actions">
+          <button id="btn-flush-dns-cache" class="btn btn-secondary btn-dns-action" title="DNS Önbelleğini Temizle">
+            <i class="fa-solid fa-broom"></i> <span data-i18n="dns_flush_btn">Önbelleği Temizle</span>
+          </button>
+          <button id="btn-reset-dhcp-dns" class="btn btn-secondary btn-dns-action" title="Otomatik / DHCP DNS'e Dön">
+            <i class="fa-solid fa-rotate-left"></i> <span data-i18n="dns_reset_dhcp_btn">Varsayılana Sıfırla (DHCP)</span>
+          </button>
+          <button id="btn-start-dns-race" class="btn btn-primary glow-effect btn-dns-action btn-dns-race">
+            <i class="fa-solid fa-play"></i> <span data-i18n="dns_start_race_btn">Yarışı Başlat</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bilgi & Durum Barı -->
+      <div id="dns-race-banner" class="glass-panel" style="padding:16px 20px; border-radius:10px; background:rgba(255,255,255,0.02); border:1px solid var(--panel-border); display:flex; align-items:center; justify-content:space-between;">
+        <div style="font-size:13.5px; color:var(--text-muted); display:flex; align-items:center; gap:10px;">
+          <i class="fa-solid fa-circle-info" style="color:var(--primary); font-size:16px;"></i>
+          <span id="dns-status-message" data-i18n="dns_race_ready_hint">"Yarışı Başlat" butonuna tıklayarak sunucuların yanıt sürelerini test edebilir ve en hızlısını tek tıkla aktif edebilirsiniz.</span>
+        </div>
+        <div id="dns-testing-spinner" class="spinner hidden" style="width:18px; height:18px; border:2px solid var(--primary); border-top-color:transparent; border-radius:50%;"></div>
+      </div>
+
+      <!-- DNS Sunucuları Listesi (Kartlar) -->
+      <div id="dns-providers-container" style="display:flex; flex-direction:column; gap:12px;">
+        <!-- JavaScript ile dinamik kartlar buraya basılacak -->
+      </div>
+
+    </div>
+  </section>
+
+
+  <!-- Çoklu Ses Çıkışı & Eşitleyici Alt Görünümü -->
+  <section id="subview-audio-sync" class="sub-view" style="overflow-y:auto; padding:32px;">
+    <header class="view-header" style="display:flex; align-items:center; gap:16px; max-width:1100px; margin: 0 auto;">
+      <button id="btn-back-audio-sync" class="btn-icon" style="background:transparent; border:none; color:var(--text-main); font-size:28px; cursor:pointer; padding:4px 8px; border-radius:8px; transition:0.2s;" data-i18n="btn_back">←</button>
+      <div>
+        <h1 style="margin-bottom:4px; font-size:26px;" data-i18n="sub_audio_sync_title">Çoklu Ses Çıkışı & Eşitleyici</h1>
+        <p style="font-size:14px; color:var(--text-muted);" data-i18n="sub_audio_sync_desc">Aynı anda birden fazla kulaklık ve hoparlöre gecikmesiz ses aktarımı</p>
+      </div>
+    </header>
+
+    <div style="margin: 28px auto 0 auto; max-width: 1100px; display:flex; flex-direction:column; gap:20px; padding-bottom:60px;">
+      
+      <!-- Ana Kontrol & Durum Paneli -->
+      <div class="glass-panel" style="padding:22px 26px; border-radius:14px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:20px;">
+        <div style="display:flex; align-items:center; gap:16px; min-width:280px;">
+          <div id="audio-sync-master-icon" style="width:52px; height:52px; border-radius:14px; background:rgba(235, 20, 76, 0.12); color:#eb144c; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; transition:0.3s ease;">
+            <i class="fa-solid fa-headphones-simple"></i>
+          </div>
+          <div>
+            <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase; font-weight:600; letter-spacing:0.5px;" data-i18n="audio_sync_status_lbl">EŞZAMANLI YAYIN DURUMU</div>
+            <div id="audio-sync-status-text" style="font-size:17px; font-weight:700; color:var(--text-main); margin-top:3px; display:flex; align-items:center; gap:8px;">
+              <span id="audio-sync-status-dot" style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#94a3b8;"></span>
+              <span id="audio-sync-status-val" data-i18n="audio_sync_status_off">KAPALI</span>
+            </div>
+            <div style="font-size:12.5px; color:var(--text-muted); margin-top:3px;" data-i18n="audio_sync_hint">
+              Seçilen ikincil ses aygıtlarına sistem sesi milisaniyelik gecikmeyle canlı olarak aktarılır.
+            </div>
+          </div>
+        </div>
+
+        <div class="dns-header-actions">
+          <button id="btn-refresh-audio-devices" class="btn btn-secondary btn-dns-action" title="Aygıtları Yenile">
+            <i class="fa-solid fa-rotate"></i> <span data-i18n="audio_sync_refresh_btn">Aygıtları Yenile</span>
+          </button>
+          <button id="btn-toggle-audio-sync" class="btn btn-primary glow-effect btn-dns-action btn-dns-race" style="background:linear-gradient(135deg, #eb144c 0%, #ff5252 100%);">
+            <i class="fa-solid fa-play"></i> <span id="btn-toggle-audio-sync-text" data-i18n="audio_sync_start_btn">Eşzamanlı Yayını Başlat</span>
+          </button>
+        </div>
+      </div>
+
+
+
+      <!-- Bağlı Ses Çıkış Aygıtları Başlığı -->
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
+        <h3 style="font-size:17px; font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:8px;">
+          <i class="fa-solid fa-sliders" style="color:#eb144c;"></i> Bağlı Ses Çıkış Aygıtları
+        </h3>
+        <span id="audio-devices-count" style="font-size:12.5px; color:var(--text-muted); font-weight:600;">Taranıyor...</span>
+      </div>
+
+      <!-- Ses Aygıtları Kart Listesi -->
+      <div id="audio-devices-container" style="display:flex; flex-direction:column; gap:14px;">
+        <!-- JavaScript will inject device cards here -->
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ========================================== -->
+  <!-- Monitör Karartıcı & Dinlendirici Alt Sayfası -->
+  <!-- ========================================== -->
+  <section id="subview-display-blackout" class="sub-view" style="overflow-y:auto; padding:32px;">
+    <header class="view-header" style="display:flex; align-items:center; gap:16px; max-width:1100px; margin: 0 auto;">
+      <button id="btn-back-display-blackout" class="btn-icon" style="background:transparent; border:none; color:var(--text-main); font-size:28px; cursor:pointer; padding:4px 8px; border-radius:8px; transition:0.2s;" data-i18n="btn_back">←</button>
+      <div>
+        <h1 style="margin-bottom:4px; font-size:26px;" data-i18n="sub_display_blackout_title">Monitör Karartıcı & Dinlendirici</h1>
+        <p style="font-size:14px; color:var(--text-muted);" data-i18n="sub_display_blackout_desc">Seçili monitörleri bağımsız karartın veya zaman ayarlı olarak uyutun</p>
+      </div>
+    </header>
+
+    <div style="margin: 28px auto 0 auto; max-width: 1100px; display:flex; flex-direction:column; gap:20px; padding-bottom:60px;">
+      
+      <!-- Ana Durum & Hızlı Aksiyon Paneli -->
+      <div class="glass-panel" style="padding:22px 26px; border-radius:14px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:20px;">
+        <div style="display:flex; align-items:center; gap:16px; min-width:280px;">
+          <div id="blackout-master-icon" style="width:52px; height:52px; border-radius:14px; background:rgba(108, 92, 231, 0.12); color:#6c5ce7; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; transition:0.3s ease;">
+            <i class="fa-solid fa-moon"></i>
+          </div>
+          <div>
+            <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase; font-weight:600; letter-spacing:0.5px;" data-i18n="display_blackout_status_lbl">KARARTMA DURUMU</div>
+            <div id="blackout-status-text" style="font-size:17px; font-weight:700; color:var(--text-main); margin-top:3px; display:flex; align-items:center; gap:8px;">
+              <span id="blackout-status-dot" style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#94a3b8;"></span>
+              <span id="blackout-status-val" data-i18n="display_blackout_status_ready">HAZIR</span>
+            </div>
+            <div id="blackout-hint-text" style="font-size:12.5px; color:var(--text-muted); margin-top:3px;" data-i18n="display_blackout_hint">
+              Seçili monitörleri karartmak veya uykuya almak için ayarları belirleyip başlatın.
+            </div>
+          </div>
+        </div>
+
+        <div class="dns-header-actions" style="display:flex; gap:12px; align-items:center;">
+          <button id="btn-refresh-displays" class="btn btn-secondary btn-dns-action" title="Monitörleri Yenile">
+            <i class="fa-solid fa-rotate"></i> <span data-i18n="display_refresh_btn">Monitörleri Yenile</span>
+          </button>
+          <button id="btn-toggle-blackout" class="btn btn-primary glow-effect btn-dns-action btn-dns-race" style="background:linear-gradient(135deg, #6c5ce7 0%, #a55eea 100%);">
+            <i class="fa-solid fa-moon"></i> <span id="btn-toggle-blackout-text" data-i18n="display_start_blackout_btn">Karartmayı Başlat</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Ayarlar ve Seçenekler Paneli -->
+      <div class="glass-panel" style="padding:20px 24px; border-radius:14px; display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:20px; align-items:center;">
+        
+        <!-- Çalışma Modu -->
+        <div>
+          <label style="font-size:12.5px; font-weight:700; color:var(--text-main); text-transform:uppercase; letter-spacing:0.5px; display:flex; align-items:center; gap:6px; margin-bottom:8px;">
+            <i class="fa-solid fa-wand-magic-sparkles" style="color:#6c5ce7;"></i> <span data-i18n="display_mode_lbl">Çalışma Yöntemi</span>
+          </label>
+          <select id="select-blackout-mode" class="dropdown-select input-modern" style="width:100%; padding:10px 14px; border-radius:10px; background-color:#141824; border:1px solid rgba(255,255,255,0.12); color:var(--text-main); font-size:13.5px; cursor:pointer; color-scheme:dark;">
+            <option value="overlay" style="background-color:#141824; color:#ffffff;" data-i18n="display_mode_overlay">Siyah Perde (Önerilen - Pencereler Bozulmaz, OLED Dostu)</option>
+            <option value="sleep" style="background-color:#141824; color:#ffffff;" data-i18n="display_mode_sleep">Donanımsal Uyku (Windows SC_MONITORPOWER - Tüm Ekranlar)</option>
+          </select>
+        </div>
+
+        <!-- Zamanlayıcı (Timer) -->
+        <div>
+          <label style="font-size:12.5px; font-weight:700; color:var(--text-main); text-transform:uppercase; letter-spacing:0.5px; display:flex; align-items:center; gap:6px; margin-bottom:8px;">
+            <i class="fa-solid fa-hourglass-half" style="color:#6c5ce7;"></i> <span data-i18n="display_timer_lbl">Zamanlayıcı (Gecikme)</span>
+          </label>
+          <select id="select-blackout-timer" class="dropdown-select input-modern" style="width:100%; padding:10px 14px; border-radius:10px; background-color:#141824; border:1px solid rgba(255,255,255,0.12); color:var(--text-main); font-size:13.5px; cursor:pointer; color-scheme:dark;">
+            <option value="0" style="background-color:#141824; color:#ffffff;" data-i18n="display_timer_instant">Hemen Karart (Gecikmesiz)</option>
+            <option value="60" style="background-color:#141824; color:#ffffff;" data-i18n="display_timer_1min">1 Dakika sonra</option>
+            <option value="300" style="background-color:#141824; color:#ffffff;" data-i18n="display_timer_5min">5 Dakika sonra</option>
+            <option value="900" style="background-color:#141824; color:#ffffff;" data-i18n="display_timer_15min">15 Dakika sonra</option>
+            <option value="1800" style="background-color:#141824; color:#ffffff;" data-i18n="display_timer_30min">30 Dakika sonra</option>
+            <option value="3600" style="background-color:#141824; color:#ffffff;" data-i18n="display_timer_60min">1 Saat sonra</option>
+          </select>
+        </div>
+
+        <!-- Uyanma Davranışı -->
+        <div style="display:flex; align-items:center; gap:12px; padding-top:14px;">
+          <input type="checkbox" id="chk-wake-on-move" checked style="width:18px; height:18px; cursor:pointer; accent-color:#6c5ce7;">
+          <label for="chk-wake-on-move" style="font-size:13px; color:var(--text-main); cursor:pointer; font-weight:500;" data-i18n="display_wake_on_move">
+            Fareyi hareket ettirince veya tuşa basınca otomatik uyandır
+          </label>
+        </div>
+
+      </div>
+
+      <!-- Bağlı Monitörler Başlığı & Hızlı Seçim -->
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
+        <h3 style="font-size:17px; font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:8px;">
+          <i class="fa-solid fa-desktop" style="color:#6c5ce7;"></i> <span data-i18n="display_connected_title">Bağlı Monitörler</span>
+        </h3>
+        <div style="display:flex; align-items:center; gap:12px;">
+          <button id="btn-select-all-displays" class="btn btn-secondary" style="font-size:12px; padding:6px 14px; border-radius:6px;" data-i18n="display_select_all">Tümünü Seç</button>
+          <span id="displays-count" style="font-size:12.5px; color:var(--text-muted); font-weight:600;">Taranıyor...</span>
+        </div>
+      </div>
+
+      <!-- Donanımsal Uyku Bilgi Bildirimi (Yalnızca uyku modunda görünür) -->
+      <div id="display-sleep-notice" class="glass-panel hidden" style="padding:14px 18px; border-radius:12px; border:1px solid rgba(241, 196, 15, 0.35); background:rgba(241, 196, 15, 0.08); color:#f1c40f; font-size:13px; display:flex; align-items:center; gap:12px; line-height:1.5;">
+        <i class="fa-solid fa-circle-info" style="font-size:20px; flex-shrink:0;"></i>
+        <span data-i18n="display_sleep_notice">Windows güç mimarisi gereği donanımsal uyku tüm ekranları aynı anda kapatır. Monitörleri tek tek (bağımsız) karartmak için yukarıdan <strong>"Siyah Perde"</strong> yöntemini seçin.</span>
+      </div>
+
+      <!-- Monitör Kart Listesi -->
+      <div id="displays-container" style="display:flex; flex-direction:column; gap:14px;">
+        <!-- JavaScript will inject monitor cards here -->
+      </div>
+
+    </div>
+  </section>
 </body>
 
 </html>

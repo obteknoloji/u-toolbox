@@ -29,6 +29,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   scheduleShutdown: (seconds) => ipcRenderer.invoke('schedule-shutdown', seconds),
   scheduleSmartShutdown: (mbThreshold, durationMin, delayMin) => ipcRenderer.invoke('schedule-smart-shutdown', mbThreshold, durationMin, delayMin),
   getSmartShutdownStatus: () => ipcRenderer.invoke('get-smart-shutdown-status'),
+  onSmartShutdownUpdate: (callback) => {
+    ipcRenderer.removeAllListeners('smart-shutdown-update');
+    ipcRenderer.on('smart-shutdown-update', (e, data) => callback(data));
+  },
   cancelShutdown: () => ipcRenderer.invoke('cancel-shutdown'),
   createRestorePoint: () => ipcRenderer.invoke('create-restore-point'),
   applyTweak: (tweakId, enabled) => ipcRenderer.invoke('apply-tweak', tweakId, enabled),
@@ -36,10 +40,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
   runDebloatAction: (actionId) => ipcRenderer.invoke('run-debloat-action', actionId),
   checkDebloatStatus: () => ipcRenderer.invoke('check-debloat-status'),
   updateTrayLabels: (labels) => ipcRenderer.send('update-tray-labels', labels),
-  onOpenRamOptimizer: (callback) => {
-    ipcRenderer.removeAllListeners('open-ram-optimizer');
-    ipcRenderer.on('open-ram-optimizer', () => callback());
-  },
   
   getDesktopLayouts: () => ipcRenderer.invoke('get-desktop-layouts'),
   saveDesktopLayout: (name) => ipcRenderer.invoke('save-desktop-layout', name),
@@ -81,5 +81,35 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   
   // Notification
-  showNotification: (title, body) => ipcRenderer.invoke('show-notification', { title, body })
+  showNotification: (title, body) => ipcRenderer.invoke('show-notification', { title, body }),
+
+  // Smart DNS Benchmark
+  dnsGetNetworkInfo: (force) => ipcRenderer.invoke('dns-get-network-info', force),
+  dnsRunBenchmark: (customCurrentDns) => ipcRenderer.invoke('dns-run-benchmark', customCurrentDns),
+  dnsApply: (params) => ipcRenderer.invoke('dns-apply', params),
+  dnsResetDhcp: (ifIndex) => ipcRenderer.invoke('dns-reset-dhcp', ifIndex),
+  dnsFlushCache: () => ipcRenderer.invoke('dns-flush-cache'),
+  onDnsProgress: (callback) => {
+    ipcRenderer.removeAllListeners('dns-benchmark-progress');
+    ipcRenderer.on('dns-benchmark-progress', (e, data) => callback(data));
+  },
+
+  // Multi-Audio Synchronizer (WASAPI Bridge)
+  audioSyncGetDevices: () => ipcRenderer.invoke('audio-sync-get-devices'),
+  audioSyncStart: (targetIds) => ipcRenderer.invoke('audio-sync-start', targetIds),
+  audioSyncStop: () => ipcRenderer.invoke('audio-sync-stop'),
+  audioSyncSetVolume: (params) => ipcRenderer.invoke('audio-sync-set-volume', params),
+  audioSyncSetMute: (params) => ipcRenderer.invoke('audio-sync-set-mute', params),
+  audioSyncPlayChime: (deviceId) => ipcRenderer.invoke('audio-sync-play-chime', deviceId),
+
+  // Display Blackout & Sleep Manager
+  displayGetAll: () => ipcRenderer.invoke('display-get-all'),
+  displayStartBlackout: (options) => ipcRenderer.invoke('display-start-blackout', options),
+  displayStopBlackout: () => ipcRenderer.invoke('display-stop-blackout'),
+  displaySleepAll: () => ipcRenderer.invoke('display-sleep-all'),
+  onDisplayBlackoutStatus: (callback) => {
+    ipcRenderer.removeAllListeners('display-blackout-status');
+    ipcRenderer.on('display-blackout-status', (e, data) => callback(data));
+  }
 });
+
