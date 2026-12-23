@@ -8,6 +8,9 @@
   <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License">
   <img src="https://img.shields.io/badge/platform-Windows_11-0078d7" alt="Platform">
 </p>
+<p align="center">
+  <a href="README.en.md"><img src="https://img.shields.io/badge/Read_in-English-0078d7?logo=googletranslate&logoColor=white" alt="Read in English"></a>
+</p>
 <br>
 
 **Ü Toolbox**, Windows 11 deneyiminizi iyileştirmek, gizliliğinizi artırmak ve sistem performansını maksimize etmek için özel olarak tasarlanmış **açık kaynaklı** bir araç setidir. Ağır sistem programlarına ihtiyaç duymadan, modern bir arayüz ile bilgisayarınızın kontrolünü tamamen elinize alın.
