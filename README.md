@@ -4,6 +4,7 @@
 </h1>
 <p align="center">
   <a href="https://github.com/obteknoloji/u-toolbox/releases/latest"><img src="https://img.shields.io/github/v/release/obteknoloji/u-toolbox?label=version&color=blue" alt="Latest Release"></a>
+  <a href="https://github.com/obteknoloji/u-toolbox/releases"><img src="https://img.shields.io/github/downloads/obteknoloji/u-toolbox/total?label=downloads&color=2ecc71" alt="Total Downloads"></a>
   <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/o/obteknoloji/UToolbox"><img src="https://img.shields.io/badge/winget-obteknoloji.UToolbox-0078d7?logo=windows&logoColor=white" alt="winget"></a>
   <img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License">
   <img src="https://img.shields.io/badge/platform-Windows_11-0078d7" alt="Platform">
