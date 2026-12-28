@@ -56,6 +56,7 @@ namespace AudioBridge
     {
         [FieldOffset(0)] public short vt;
         [FieldOffset(8)] public IntPtr pwszVal;
+        [FieldOffset(8)] public uint uintVal;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -142,8 +143,8 @@ namespace AudioBridge
             public IAudioClient Client;
             public IAudioRenderClient RenderClient;
             public IAudioEndpointVolume EndpointVolume;
-            public float Volume = 1.0f;
-            public bool IsMuted = false;
+            public volatile float Volume = 1.0f;
+            public volatile bool IsMuted = false;
         }
 
         static volatile bool isRunning = true;
@@ -217,6 +218,48 @@ namespace AudioBridge
                 PropVariant pv;
                 store.GetValue(ref pkey, out pv);
                 return Marshal.PtrToStringUni(pv.pwszVal) ?? "";
+            }
+            catch
+            {
+                return "";
+            }
+        }
+
+        static int GetDeviceFormFactor(IMMDevice dev)
+        {
+            try
+            {
+                var pkey = new PropertyKey { fmtid = new Guid("1da5d803-d492-4edd-8c23-e0c0ffee7f0e"), pid = 0 };
+                IPropertyStore store;
+                dev.OpenPropertyStore(0, out store);
+                PropVariant pv;
+                store.GetValue(ref pkey, out pv);
+                if (pv.vt == 19 || pv.vt == 3)
+                {
+                    return (int)pv.uintVal;
+                }
+                return 10;
+            }
+            catch
+            {
+                return 10;
+            }
+        }
+
+        static string GetDeviceInterfaceName(IMMDevice dev)
+        {
+            try
+            {
+                var pkey = new PropertyKey { fmtid = new Guid("026e516e-b814-414b-83cd-856d6fef4822"), pid = 2 };
+                IPropertyStore store;
+                dev.OpenPropertyStore(0, out store);
+                PropVariant pv;
+                store.GetValue(ref pkey, out pv);
+                if (pv.vt == 31 && pv.pwszVal != IntPtr.Zero)
+                {
+                    return Marshal.PtrToStringUni(pv.pwszVal) ?? "";
+                }
+                return "";
             }
             catch
             {
@@ -344,6 +387,8 @@ namespace AudioBridge
                     d.GetId(out id);
                     string name = GetDeviceFriendlyName(d);
                     if (string.IsNullOrEmpty(name)) name = "Ses Çıkışı";
+                    int formFactor = GetDeviceFormFactor(d);
+                    string interfaceName = GetDeviceInterfaceName(d);
                     bool isDef = (!string.IsNullOrEmpty(defId) && id == defId);
 
                     float vol = 1.0f;
@@ -360,12 +405,14 @@ namespace AudioBridge
 
                     if (!first) Console.WriteLine(",");
                     first = false;
-                    Console.Write(string.Format(CultureInfo.InvariantCulture, "  {{\"id\": \"{0}\", \"name\": \"{1}\", \"isDefault\": {2}, \"volume\": {3}, \"isMuted\": {4}}}",
+                    Console.Write(string.Format(CultureInfo.InvariantCulture, "  {{\"id\": \"{0}\", \"name\": \"{1}\", \"isDefault\": {2}, \"volume\": {3}, \"isMuted\": {4}, \"formFactor\": {5}, \"interfaceName\": \"{6}\"}}",
                         EscapeJson(id),
                         EscapeJson(name),
                         isDef ? "true" : "false",
                         (int)Math.Round(vol * 100),
-                        isMuted ? "true" : "false"));
+                        isMuted ? "true" : "false",
+                        formFactor,
+                        EscapeJson(interfaceName)));
                 }
                 catch {}
             }
@@ -374,6 +421,7 @@ namespace AudioBridge
 
         static void PlayTestTone(IMMDeviceEnumerator enumerator, string deviceId)
         {
+            IntPtr pFormat = IntPtr.Zero;
             try
             {
                 IMMDevice dev = FindDevice(enumerator, deviceId);
@@ -387,8 +435,12 @@ namespace AudioBridge
                 dev.Activate(ref IID_IAudioClient, 1, IntPtr.Zero, out obj);
                 var client = (IAudioClient)obj;
 
-                IntPtr pFormat;
-                client.GetMixFormat(out pFormat);
+                int hrFmt = client.GetMixFormat(out pFormat);
+                if (hrFmt != 0 || pFormat == IntPtr.Zero)
+                {
+                    Console.WriteLine("ERROR_FMT: " + hrFmt);
+                    return;
+                }
                 var wf = (WAVEFORMATEX)Marshal.PtrToStructure(pFormat, typeof(WAVEFORMATEX));
 
                 long hnsBuffer = 10000000; // 1 sec
@@ -405,40 +457,91 @@ namespace AudioBridge
 
                 int sampleRate = wf.nSamplesPerSec;
                 int channels = wf.nChannels;
-                int totalFrames = (int)(sampleRate * 0.7); // 700ms
+                uint bufFrames = 0;
+                client.GetBufferSize(out bufFrames);
+                int totalFrames = (int)Math.Min((uint)(sampleRate * 0.7), bufFrames);
+                if (totalFrames <= 0)
+                {
+                    Console.WriteLine("ERROR: Empty audio buffer");
+                    return;
+                }
 
                 IntPtr pData;
-                render.GetBuffer((uint)totalFrames, out pData);
-
-                unsafe
+                int hrBuf = render.GetBuffer((uint)totalFrames, out pData);
+                if (hrBuf != 0 || pData == IntPtr.Zero)
                 {
-                    float* samples = (float*)pData;
-                    for (int f = 0; f < totalFrames; f++)
+                    Console.WriteLine("ERROR_BUF: " + hrBuf);
+                    return;
+                }
+
+                if (wf.wBitsPerSample == 32)
+                {
+                    unsafe
                     {
-                        double t = (double)f / sampleRate;
-                        double freq = 523.25;
-                        if (t > 0.36) freq = 783.99;
-                        else if (t > 0.18) freq = 659.25;
-
-                        double env = Math.Exp(-t * 4.0);
-                        float val = (float)(Math.Sin(2.0 * Math.PI * freq * t) * env * 0.25);
-
-                        for (int c = 0; c < channels; c++)
+                        float* samples = (float*)pData;
+                        for (int f = 0; f < totalFrames; f++)
                         {
-                            *samples++ = val;
+                            double t = (double)f / sampleRate;
+                            double freq = 523.25;
+                            if (t > 0.36) freq = 783.99;
+                            else if (t > 0.18) freq = 659.25;
+
+                            double env = Math.Exp(-t * 4.0);
+                            float val = (float)(Math.Sin(2.0 * Math.PI * freq * t) * env * 0.25);
+
+                            for (int c = 0; c < channels; c++)
+                            {
+                                *samples++ = val;
+                            }
                         }
                     }
+                }
+                else if (wf.wBitsPerSample == 16)
+                {
+                    unsafe
+                    {
+                        short* samples = (short*)pData;
+                        for (int f = 0; f < totalFrames; f++)
+                        {
+                            double t = (double)f / sampleRate;
+                            double freq = 523.25;
+                            if (t > 0.36) freq = 783.99;
+                            else if (t > 0.18) freq = 659.25;
+
+                            double env = Math.Exp(-t * 4.0);
+                            short val = (short)(Math.Sin(2.0 * Math.PI * freq * t) * env * 0.25 * 32767.0);
+
+                            for (int c = 0; c < channels; c++)
+                            {
+                                *samples++ = val;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    render.ReleaseBuffer((uint)totalFrames, AUDCLNT_BUFFERFLAGS_SILENT);
+                    Console.WriteLine("ERROR_UNSUPPORTED_FORMAT: " + wf.wBitsPerSample);
+                    return;
                 }
 
                 render.ReleaseBuffer((uint)totalFrames, 0);
                 client.Start();
-                Thread.Sleep(750);
+                int sleepMs = Math.Max(100, (int)Math.Ceiling((double)totalFrames * 1000.0 / Math.Max(1, sampleRate)) + 50);
+                Thread.Sleep(sleepMs);
                 client.Stop();
                 Console.WriteLine("CHIME_OK");
             }
             catch (Exception ex)
             {
                 Console.WriteLine("ERROR: " + ex.Message);
+            }
+            finally
+            {
+                if (pFormat != IntPtr.Zero)
+                {
+                    try { Marshal.FreeCoTaskMem(pFormat); } catch {}
+                }
             }
         }
 
@@ -462,6 +565,11 @@ namespace AudioBridge
                 // Capture from default audio output
                 IMMDevice defDev;
                 enumerator.GetDefaultAudioEndpoint(0, 0, out defDev);
+                if (defDev == null)
+                {
+                    Console.WriteLine("FATAL_ERROR: No default audio endpoint found.");
+                    return;
+                }
                 string defId = "";
                 defDev.GetId(out defId);
                 string defName = GetDeviceFriendlyName(defDev);
@@ -501,6 +609,7 @@ namespace AudioBridge
                 var capture = (IAudioCaptureClient)objCapService;
 
                 // Initialize targets
+                var addedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (var tid in targetIds)
                 {
                     try
@@ -515,6 +624,16 @@ namespace AudioBridge
                         string tName = GetDeviceFriendlyName(tdev);
                         string realId;
                         tdev.GetId(out realId);
+
+                        if (!string.IsNullOrEmpty(defId) && string.Equals(realId, defId, StringComparison.OrdinalIgnoreCase))
+                        {
+                            Console.WriteLine("WARN_INIT_TARGET: Skipping default device to prevent feedback loop");
+                            continue;
+                        }
+                        if (!addedIds.Add(realId))
+                        {
+                            continue;
+                        }
 
                         IAudioEndpointVolume tEpv = null;
                         try
@@ -650,6 +769,7 @@ namespace AudioBridge
                             }
                         }
                     }
+                    isRunning = false;
                 }) { IsBackground = true }.Start();
 
                 uint blockAlign = (uint)wfCap.nBlockAlign;
@@ -691,16 +811,37 @@ namespace AudioBridge
                                 }
                                 else
                                 {
-                                    unsafe
+                                    if (wfCap.wBitsPerSample == 32)
                                     {
-                                        float* src = (float*)pData;
-                                        float* dst = (float*)pRenderBuffer;
-                                        int sampleCount = (int)(numFramesToRead * wfCap.nChannels);
-                                        float vol = target.Volume;
-                                        for (int s = 0; s < sampleCount; s++)
+                                        unsafe
                                         {
-                                            dst[s] = src[s] * vol;
+                                            float* src = (float*)pData;
+                                            float* dst = (float*)pRenderBuffer;
+                                            int sampleCount = (int)(numFramesToRead * wfCap.nChannels);
+                                            float vol = target.Volume;
+                                            for (int s = 0; s < sampleCount; s++)
+                                            {
+                                                dst[s] = src[s] * vol;
+                                            }
                                         }
+                                    }
+                                    else if (wfCap.wBitsPerSample == 16)
+                                    {
+                                        unsafe
+                                        {
+                                            short* src = (short*)pData;
+                                            short* dst = (short*)pRenderBuffer;
+                                            int sampleCount = (int)(numFramesToRead * wfCap.nChannels);
+                                            float vol = target.Volume;
+                                            for (int s = 0; s < sampleCount; s++)
+                                            {
+                                                dst[s] = (short)(src[s] * vol);
+                                            }
+                                        }
+                                    }
+                                    else
+                                    {
+                                        CopyMemory(pRenderBuffer, pData, bytes);
                                     }
                                     target.RenderClient.ReleaseBuffer(numFramesToRead, 0);
                                 }

@@ -28,4 +28,4 @@ release/*
 backup/
 *.bak
 dev-app-update.yml
-RELEASE_NOTES.md
+bin/AudioBridge.exe

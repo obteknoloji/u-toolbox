@@ -1,7 +1,7 @@
 {
   "name": "u-toolbox",
   "productName": "Ü Toolbox",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "description": "An advanced system optimization and performance toolkit for Windows 11.",
   "author": "obteknoloji",
   "private": true,
@@ -9,10 +9,11 @@
   "scripts": {
     "dev": "vite --port 5133 --strictPort",
     "build": "vite build --base=./ --outDir out",
+    "build:audio": "C:\\Windows\\Microsoft.NET\\Framework64\\v4.0.30319\\csc.exe /nologo /target:exe /platform:x64 /unsafe /optimize+ /out:bin\\AudioBridge.exe bin\\AudioBridge.cs",
     "preview": "vite preview",
     "electron:start": "cross-env NODE_ENV=development electron .",
     "electron:dev": "concurrently -k \"cross-env BROWSER=none npm run dev\" \"wait-on tcp:5133 && npm run electron:start\"",
-    "electron:build": "npm run build && electron-builder",
+    "electron:build": "npm run build:audio && npm run build && electron-builder",
     "release": "npm run build && electron-builder --win --publish always"
   },
   "build": {
@@ -50,6 +51,7 @@
     },
     "files": [
       "out/**/*",
+      "ipc/**/*",
       "main.js",
       "preload.cjs",
       "package.json"

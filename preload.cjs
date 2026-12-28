@@ -7,7 +7,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getPcUsageHistory: () => ipcRenderer.invoke('get-pc-usage-history'),
   getUsageStats: () => ipcRenderer.invoke('get-usage-stats'),
   setTraySetting: (val) => ipcRenderer.send('set-tray-setting', val),
-  getJunkSizes: () => ipcRenderer.invoke('get-junk-sizes'),
+  getJunkSizes: (force) => ipcRenderer.invoke('get-junk-sizes', force),
+  onJunkSizeUpdate: (callback) => {
+    ipcRenderer.removeAllListeners('junk-size-update');
+    ipcRenderer.on('junk-size-update', (e, data) => callback(data));
+  },
   cleanJunk: (targets) => ipcRenderer.invoke('clean-junk', targets),
   onCleanProgress: (callback) => {
     ipcRenderer.removeAllListeners('clean-progress');
@@ -40,6 +44,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   runDebloatAction: (actionId) => ipcRenderer.invoke('run-debloat-action', actionId),
   checkDebloatStatus: () => ipcRenderer.invoke('check-debloat-status'),
   updateTrayLabels: (labels) => ipcRenderer.send('update-tray-labels', labels),
+  updateTrayShortcuts: (shortcuts) => ipcRenderer.send('update-tray-shortcuts', shortcuts),
+  onTrayOpenTool: (callback) => {
+    ipcRenderer.removeAllListeners('tray-open-tool');
+    ipcRenderer.on('tray-open-tool', (e, triggerBtnId) => callback(triggerBtnId));
+  },
   
   getDesktopLayouts: () => ipcRenderer.invoke('get-desktop-layouts'),
   saveDesktopLayout: (name) => ipcRenderer.invoke('save-desktop-layout', name),
@@ -103,13 +112,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   audioSyncPlayChime: (deviceId) => ipcRenderer.invoke('audio-sync-play-chime', deviceId),
 
   // Display Blackout & Sleep Manager
-  displayGetAll: () => ipcRenderer.invoke('display-get-all'),
+  displayGetAll: (force) => ipcRenderer.invoke('display-get-all', force),
   displayStartBlackout: (options) => ipcRenderer.invoke('display-start-blackout', options),
   displayStopBlackout: () => ipcRenderer.invoke('display-stop-blackout'),
   displaySleepAll: () => ipcRenderer.invoke('display-sleep-all'),
   onDisplayBlackoutStatus: (callback) => {
     ipcRenderer.removeAllListeners('display-blackout-status');
     ipcRenderer.on('display-blackout-status', (e, data) => callback(data));
-  }
+  },
+
+  // OLED Vignette Protection Overlay
+  vignetteApply: (config) => ipcRenderer.invoke('vignette-apply', config),
+  vignetteStop: () => ipcRenderer.invoke('vignette-stop'),
+  vignetteGetStatus: () => ipcRenderer.invoke('vignette-get-status')
 });
 

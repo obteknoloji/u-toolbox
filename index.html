@@ -92,19 +92,19 @@
           <h1 data-i18n="dash_title">Sistem Özeti</h1>
           <p data-i18n="dash_desc">Sisteminizin genel durumuna hızlı bir bakış atın.</p>
         </header>
-        <div class="widgets-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:20px; margin-bottom:32px;">
+        <div class="widgets-grid" style="display:grid; grid-template-columns: 1fr 1fr; gap:20px; margin-bottom:18px;">
           <div class="widget glass-panel">
             <div class="widget-icon"><i class="fa-solid fa-computer"></i></div>
             <div class="widget-details">
               <h3 data-i18n="dash_os">İşletim Sistemi</h3>
-              <div class="metric" id="os-version" style="font-size:15px;">Yükleniyor...</div>
+              <div class="metric" id="os-version" style="font-size:15px;">...</div>
             </div>
           </div>
           <div class="widget glass-panel" style="position:relative;">
             <div class="widget-icon"><i class="fa-solid fa-clock"></i></div>
             <div class="widget-details" style="pointer-events:none; padding-right:160px;">
               <h3 data-i18n="dash_uptime">Açık Kalma Süresi</h3>
-              <div class="metric" id="system-uptime" style="font-size:15px; margin-top:4px;">Yükleniyor...</div>
+              <div class="metric" id="system-uptime" style="font-size:15px; margin-top:4px;">...</div>
             </div>
             <div style="position:absolute; right:24px; top:50%; transform:translateY(-50%); z-index:50;">
               <button id="btn-open-shutdown" class="btn btn-primary glow-effect" style="width:130px; padding:12px 0; font-size:14px; cursor:pointer;" data-i18n="dash_schedule"><i class='fa-solid fa-hourglass-half'></i> Zamanla</button>
@@ -113,8 +113,8 @@
 
         </div>
 
-        <div class="glass-panel" style="margin-bottom: 20px;">
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+        <div class="glass-panel" style="padding: 18px 22px; margin-bottom: 16px;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
             <h3 data-i18n="dash_hw_title" style="color: var(--primary); margin: 0;">Sistem Bileşenleri</h3>
             <button id="btn-refresh-hw" class="btn-icon" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; font-size: 18px; padding: 4px; border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; transition: background 0.2s;" data-i18n-title="dash_refresh_title"><i class="fa-solid fa-rotate-right"></i></button>
           </div>
@@ -124,8 +124,15 @@
               <span data-i18n="hw_loading">Sistem bileşenleri taranıyor, lütfen bekleyin...</span>
             </div>
           </div>
+        </div>
 
-          
+        <!-- Hızlı Erişim Kısayolları Paneli -->
+        <div id="qa-panel" class="glass-panel" style="padding: 16px 22px; margin-bottom: 0;">
+          <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <h3 data-i18n="qa_title" style="color: var(--primary); margin: 0; font-size: 16px;">Hızlı Erişim</h3>
+            <button id="btn-edit-qa" class="btn-icon" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; font-size: 15px; padding: 4px; border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; transition: background 0.2s, color 0.2s;" data-i18n-title="qa_edit_tip" title="Kısayolları Özelleştir"><i class="fa-solid fa-pen-to-square"></i></button>
+          </div>
+          <div id="qa-shortcuts-grid" class="qa-grid"></div>
         </div>
       </section>
 
@@ -207,7 +214,7 @@
                 <i class="fa-solid fa-moon"></i>
               </div>
               <div class="perf-tweak-content">
-                <span class="perf-tweak-title" data-i18n="tw_hib">Hazırda Bekletme (Hibernation) Kapat</span>
+                <span class="perf-tweak-title" data-i18n="tw_hib">Hazırda Bekletmeyi Kapat</span>
                 <span class="perf-tweak-desc" data-i18n="tw_hib_d">C: diskindeki hiberfil.sys dosyasını bitirip SSD'nizde RAM kapasiteniz kadar devasa yer açar. Sistem yine normal uykuya geçebilir ancak derin uyku kapanır.</span>
               </div>
               <label class="toggle-switch" style="flex-shrink: 0; margin-left: 12px;"><input type="checkbox" id="perf-tweak-hibernate" /> <span class="slider"></span></label>
@@ -254,7 +261,7 @@
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; font-size: 28px; color: #ff4757;"><i class='fa-solid fa-fire'></i></div>
               <div class="card-info" style="text-align:left;">
-                <h3 style="margin-bottom:6px;" data-i18n="sec_shred_title">Güvenli Dosya Silici (Shredder)</h3>
+                <h3 style="margin-bottom:6px;" data-i18n="sec_shred_title">Güvenli Dosya Silici</h3>
                 <p style="font-size:13px; max-width:600px; line-height:1.5;" data-i18n="sec_shred_desc">Verilerinizi kurtarılamayacak şekilde diskten fiziksel olarak silin.</p>
               </div>
             </div>
@@ -318,7 +325,7 @@
           <label class="clean-card" style="width: 100%; box-sizing: border-box;">
             <input type="checkbox" id="sec-tweak-adv-id">
             <div style="flex-grow: 1; text-align: left;">
-              <span data-i18n="tw_adv_id" style="font-weight: 600; font-size: 16px; color: var(--text-main);">Reklam Kimliğini (Advertising ID) Sıfırla ve Devre Dışı Bırak</span>
+              <span data-i18n="tw_adv_id" style="font-weight: 600; font-size: 16px; color: var(--text-main);">Reklam Kimliğini Sıfırla ve Devre Dışı Bırak</span>
               <span data-i18n="tw_adv_id_d" style="display:block; font-size:11px; color:var(--text-muted); margin-top:3px;">Uygulamaların ve Windows'un kullanım alışkanlıklarınıza göre profil oluşturmasını ve hedefli reklamlar sunmasını engeller.</span>
             </div>
           </label>
@@ -369,7 +376,7 @@
             </div>
           </div>
 
-          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(255,71,87,0.05) 0%, rgba(255,71,87,0.0) 100%); border:1px solid rgba(255,71,87,0.2); gap: 20px;">
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(255,71,87,0.05) 0%, rgba(255,71,87,0.0) 100%); border:1px solid rgba(255,71,87,0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; color:#ff4757;"><i class='fa-solid fa-sliders'></i></div>
               <div class="card-info" style="text-align:left;">
@@ -381,7 +388,7 @@
           </div>
 
           <!-- Otomatik Kapatma (Shutdown Scheduler) -->
-          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(235, 163, 52, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(235, 163, 52, 0.2); gap: 20px;">
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(235, 163, 52, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(235, 163, 52, 0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; color:#eba334;"><i class='fa-solid fa-hourglass-half'></i></div>
               <div class="card-info" style="text-align:left;">
@@ -392,7 +399,7 @@
             <button class="btn btn-primary" id="btn-open-shutdown-tools" style="width:220px; padding:12px 24px; white-space:nowrap; font-weight:600;" data-i18n="tools_shutdown_btn">Zamanlayıcıyı Aç</button>
           </div>
 
-          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(8, 164, 255, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(8, 164, 255, 0.2); gap: 20px;">
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(8, 164, 255, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(8, 164, 255, 0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; color:#08a4ff;"><i class='fa-solid fa-stopwatch'></i></div>
               <div class="card-info" style="text-align:left;">
@@ -404,7 +411,7 @@
           </div>
 
           <!-- Masaüstü Düzen Yöneticisi -->
-          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(162, 8, 255, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(162, 8, 255, 0.2); gap: 20px;">
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(162, 8, 255, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(162, 8, 255, 0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; color:#a208ff;"><i class='fa-solid fa-desktop'></i></div>
               <div class="card-info" style="text-align:left;">
@@ -415,7 +422,7 @@
             <button class="btn btn-primary" id="btn-open-desktop-layout" style="width:220px; padding:12px 24px; white-space:nowrap; font-weight:600;" data-i18n="tools_desktop_layout_btn">Düzenleri Yönet</button>
           </div>
           <!-- Klasör Sıkıştırıcı (Folder Compressor) -->
-          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(0, 204, 153, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(0, 204, 153, 0.2); gap: 20px;">
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(0, 204, 153, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(0, 204, 153, 0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; color:#00cc99;"><i class='fa-solid fa-file-zipper'></i></div>
               <div class="card-info" style="text-align:left;">
@@ -427,21 +434,19 @@
           </div>
 
           <!-- Görev Zamanlayıcı Kartı -->
-          <div class="action-card glass-panel" id="card-task-scheduler" style="grid-column: 1 / -1; background: var(--panel-bg); border: 1px solid var(--panel-border); box-shadow: none;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <div style="display:flex; align-items:center; gap:16px;">
-                <div class="card-icon" style="margin-bottom:0;"><i class='fa-solid fa-stopwatch'></i></div>
-                <div class="card-info">
-                  <h3 style="margin-bottom:6px;" data-i18n="tool_ts_title">Gelişmiş Görev Zamanlayıcı</h3>
-                  <p style="font-size:13px; max-width:550px; line-height:1.5;" data-i18n="tool_ts_desc">Kendi .exe, .bat veya .ps1 scriptlerinizi belirli zamanlarda otomatik çalışması için programlayın.</p>
-                </div>
+          <div class="action-card glass-panel tool-grid-card" id="card-task-scheduler" style="grid-column: 1 / -1; background: var(--panel-bg); border: 1px solid var(--panel-border); box-shadow: none;">
+            <div style="display:flex; align-items:center; gap:16px;">
+              <div class="card-icon" style="margin-bottom:0;"><i class='fa-solid fa-stopwatch'></i></div>
+              <div class="card-info">
+                <h3 style="margin-bottom:6px;" data-i18n="tool_ts_title">Gelişmiş Görev Zamanlayıcı</h3>
+                <p style="font-size:13px; max-width:550px; line-height:1.5;" data-i18n="tool_ts_desc">Kendi .exe, .bat veya .ps1 scriptlerinizi belirli zamanlarda otomatik çalışması için programlayın.</p>
               </div>
-              <button class="btn btn-primary" id="btn-open-task-scheduler" style="width:220px; padding:12px 24px; white-space:nowrap; font-weight:600;" data-i18n="tool_ts_btn">Zamanlayıcıyı Aç</button>
             </div>
+            <button class="btn btn-primary" id="btn-open-task-scheduler" style="width:220px; padding:12px 24px; white-space:nowrap; font-weight:600;" data-i18n="tool_ts_btn">Zamanlayıcıyı Aç</button>
           </div>
 
           <!-- Toplu Program Kurucu Kartı -->
-          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(255, 153, 0, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(255, 153, 0, 0.2); gap: 20px;">
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(255, 153, 0, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(255, 153, 0, 0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; color:#ff9900;"><i class="fa-solid fa-bolt"></i></div>
               <div class="card-info" style="text-align:left;">
@@ -453,13 +458,13 @@
           </div>
 
           <!-- Akıllı DNS Testi & Hızlandırıcı Kartı -->
-          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(0, 242, 254, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(0, 242, 254, 0.2); gap: 20px;">
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(0, 242, 254, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(0, 242, 254, 0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; color:#00f2fe;"><i class="fa-solid fa-gauge-high"></i></div>
               <div class="card-info" style="text-align:left;">
                 <h3 style="margin-bottom:6px; display:flex; align-items:center; gap:8px;">
                   <span class="badge-tool-new badge-cyan"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3Q10 13 20 13Q10 13 10 23Q10 13 0 13Q10 13 10 3ZM18 1Q18 5 22 5Q18 5 18 9Q18 5 14 5Q18 5 18 1Z"/></svg> <span data-i18n="badge_new_text">YENİ</span></span>
-                  <span data-i18n="tool_dns_benchmark_title">Akıllı DNS Testi & Hızlandırıcı (DNS Benchmark)</span>
+                  <span data-i18n="tool_dns_benchmark_title">Akıllı DNS Testi & Hızlandırıcı</span>
                 </h3>
                 <p style="font-size:13px; max-width:550px; line-height:1.5;" data-i18n="tool_dns_benchmark_desc">Dünyanın en popüler ve güvenli DNS sağlayıcılarını gerçek zamanlı gecikme yarışına sokun, en hızlısını bulun ve tek tıkla uygulayın.</p>
               </div>
@@ -468,7 +473,7 @@
           </div>
 
           <!-- Çoklu Ses Çıkışı & Eşitleyici Kartı -->
-          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(235, 20, 76, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(235, 20, 76, 0.2); gap: 20px;">
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(235, 20, 76, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(235, 20, 76, 0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; color:#eb144c; display:flex; align-items:center; justify-content:center;">
                 <i class="fa-solid fa-headphones-simple"></i>
@@ -476,7 +481,7 @@
               <div class="card-info" style="text-align:left;">
                 <h3 style="margin-bottom:6px; display:flex; align-items:center; gap:8px;">
                   <span class="badge-tool-new badge-crimson"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3Q10 13 20 13Q10 13 10 23Q10 13 0 13Q10 13 10 3ZM18 1Q18 5 22 5Q18 5 18 9Q18 5 14 5Q18 5 18 1Z"/></svg> <span data-i18n="badge_new_text">YENİ</span></span>
-                  <span data-i18n="tool_audio_sync_title">Çoklu Ses Çıkışı & Eşitleyici (Dual Audio)</span>
+                  <span data-i18n="tool_audio_sync_title">Çoklu Ses Çıkışı & Eşitleyici</span>
                 </h3>
                 <p style="font-size:13px; max-width:550px; line-height:1.5;" data-i18n="tool_audio_sync_desc">Bilgisayara bağlı kulaklık, hoparlör ve harici ses aygıtlarından aynı anda senkronize ses çıkışı alın ve ses düzeylerini bağımsız yönetin.</p>
               </div>
@@ -485,7 +490,7 @@
           </div>
 
           <!-- Monitör Karartıcı & Dinlendirici Kartı -->
-          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(108, 92, 231, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(108, 92, 231, 0.2); gap: 20px;">
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(108, 92, 231, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(108, 92, 231, 0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; color:#6c5ce7; display:flex; align-items:center; justify-content:center;">
                 <i class="fa-solid fa-moon"></i>
@@ -493,7 +498,7 @@
               <div class="card-info" style="text-align:left;">
                 <h3 style="margin-bottom:6px; display:flex; align-items:center; gap:8px;">
                   <span class="badge-tool-new badge-purple"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3Q10 13 20 13Q10 13 10 23Q10 13 0 13Q10 13 10 3ZM18 1Q18 5 22 5Q18 5 18 9Q18 5 14 5Q18 5 18 1Z"/></svg> <span data-i18n="badge_new_text">YENİ</span></span>
-                  <span data-i18n="tool_display_blackout_title">Monitör Karartıcı & Dinlendirici (Display Blackout)</span>
+                  <span data-i18n="tool_display_blackout_title">Monitör Karartıcı & Dinlendirici</span>
                 </h3>
                 <p style="font-size:13px; max-width:550px; line-height:1.5;" data-i18n="tool_display_blackout_desc">Seçili monitörleri bağımsız karartın veya tüm ekranları zaman ayarlı olarak uyutun; pencereleriniz bozulmadan dinlenin.</p>
               </div>
@@ -501,8 +506,25 @@
             <button class="btn btn-primary" id="btn-open-display-blackout" style="width:220px; padding:12px 24px; white-space:nowrap; font-weight:600;" data-i18n="tool_display_blackout_btn">Karartıcıyı Aç</button>
           </div>
 
+          <!-- OLED Ekran Koruyucu (Vinyet) Kartı -->
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(0, 210, 211, 0.06) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(0, 210, 211, 0.22); gap: 20px;">
+            <div style="display:flex; align-items:center; gap:16px;">
+              <div class="card-icon" style="margin-bottom:0; color:#00d2d3; display:flex; align-items:center; justify-content:center;">
+                <i class="fa-solid fa-circle-half-stroke"></i>
+              </div>
+              <div class="card-info" style="text-align:left;">
+                <h3 style="margin-bottom:6px; display:flex; align-items:center; gap:8px;">
+                  <span class="badge-tool-new badge-cyan"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M10 3Q10 13 20 13Q10 13 10 23Q10 13 0 13Q10 13 10 3ZM18 1Q18 5 22 5Q18 5 18 9Q18 5 14 5Q18 5 18 1Z"/></svg> <span data-i18n="badge_new_text">YENİ</span></span>
+                  <span data-i18n="tool_vignette_title">OLED Ekran Koruyucu</span>
+                </h3>
+                <p style="font-size:13px; max-width:550px; line-height:1.5;" data-i18n="tool_vignette_desc">OLED panellerde kenar yanmasını önlemek için ekranın dört kenarına ayarlanabilir yoğunluk ve mesafede şeffaf vinyet katmanı ekleyin.</p>
+              </div>
+            </div>
+            <button class="btn btn-primary" id="btn-open-oled-vignette" style="width:220px; padding:12px 24px; white-space:nowrap; font-weight:600;" data-i18n="tool_vignette_btn">Vinyeti Aç</button>
+          </div>
+
           <!-- V-Manager Kartı -->
-          <div class="action-card glass-panel" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(50, 205, 50, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(50, 205, 50, 0.2); gap: 20px;">
+          <div class="action-card glass-panel tool-grid-card" style="grid-column: 1 / -1; display:flex; flex-direction: row; justify-content:space-between; align-items:center; background:linear-gradient(135deg, rgba(50, 205, 50, 0.05) 0%, rgba(0, 0, 0, 0.0) 100%); border:1px solid rgba(50, 205, 50, 0.2); gap: 20px;">
             <div style="display:flex; align-items:center; gap:16px;">
               <div class="card-icon" style="margin-bottom:0; color:#32CD32; display:flex; align-items:center; justify-content:center;">
                 <img src="./v-manager-logo.png" alt="V-Manager" style="width:32px; height:32px; object-fit:contain; filter: drop-shadow(0 0 8px rgba(50,205,50,0.5));">
@@ -564,7 +586,7 @@
 
             <!-- Kategori: Ağ ve Gecikme Optimizasyonu -->
             <div>
-              <h3 style="color:#00f2fe; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:8px;" data-i18n="tw_cat_network"><i class='fa-solid fa-globe'></i> Ağ ve Gecikme Optimizasyonu (Network & Latency)</h3>
+              <h3 style="color:#00f2fe; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:8px;" data-i18n="tw_cat_network"><i class='fa-solid fa-globe'></i> Ağ ve Gecikme Optimizasyonu</h3>
 
               <div class="setting-item" style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid rgba(255,255,255,0.02);">
                 <div>
@@ -576,7 +598,7 @@
 
               <div class="setting-item" style="display:flex; justify-content:space-between; align-items:center; padding:12px 0;">
                 <div>
-                  <span style="font-size:15px; font-weight:600; display:block; margin-bottom:4px;" data-i18n="tw_network_throttle">Ağ Darboğazını (Network Throttling) Kaldır</span>
+                  <span style="font-size:15px; font-weight:600; display:block; margin-bottom:4px;" data-i18n="tw_network_throttle">Ağ Darboğazını Kaldır</span>
                   <span style="font-size:13px; color:var(--text-muted);" data-i18n="tw_network_throttle_d">Arka planda medya oynatılırken uygulanan ağ kısıtlamasını kaldırarak ağın %100'ünü oyunlara ve indirmelere açar.</span>
                 </div>
                 <label class="toggle-switch" style="flex-shrink:0; margin-left:16px;"><input type="checkbox" id="tweak-disable-network-throttle" /> <span class="slider"></span></label>
@@ -641,7 +663,7 @@
 
               <div class="setting-item" style="display:flex; justify-content:space-between; align-items:center; padding:12px 0; border-bottom:1px solid rgba(255,255,255,0.02);">
                 <div>
-                  <span style="font-size:15px; font-weight:600; display:block; margin-bottom:4px;" data-i18n="tw_verbose">Detaylı Açılış/Kapanış Ekranı (Verbose Status)</span>
+                  <span style="font-size:15px; font-weight:600; display:block; margin-bottom:4px;" data-i18n="tw_verbose">Detaylı Açılış/Kapanış Ekranı</span>
                   <span style="font-size:13px; color:var(--text-muted);" data-i18n="tw_verbose_d">Sistem açılırken veya kapanırken arka planda çalışan süreçleri ekranda anlık olarak gösterir. Sorun tespitini kolaylaştırır.</span>
                 </div>
                 <label class="toggle-switch" style="flex-shrink:0; margin-left:16px;"><input type="checkbox" id="tweak-verbose-status" /> <span class="slider"></span></label>
@@ -649,7 +671,7 @@
 
               <div class="setting-item" style="display:flex; justify-content:space-between; align-items:center; padding:12px 0;">
                 <div>
-                  <span style="font-size:15px; font-weight:600; display:block; margin-bottom:4px;" data-i18n="tw_disable_lock">Kilit Ekranını Atla (Disable Lock Screen)</span>
+                  <span style="font-size:15px; font-weight:600; display:block; margin-bottom:4px;" data-i18n="tw_disable_lock">Kilit Ekranını Atla</span>
                   <span style="font-size:13px; color:var(--text-muted);" data-i18n="tw_disable_lock_d">Masaüstü bilgisayarlar için gereksiz olan kaydırmalı kilit ekranını kaldırır. PC açıldığında direkt şifre girme ekranı gelir.</span>
                 </div>
                 <label class="toggle-switch" style="flex-shrink:0; margin-left:16px;"><input type="checkbox" id="tweak-disable-lock-screen" /> <span class="slider"></span></label>
@@ -658,7 +680,7 @@
 
             <!-- Kategori: Ağır Temizlik -->
             <div>
-              <h3 style="color:#ff4757; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:8px;" data-i18n="tw_cat4"><i class='fa-solid fa-triangle-exclamation'></i> Gömülü Uygulama Sökücü (Debloat)</h3>
+              <h3 style="color:#ff4757; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,0.05); padding-bottom:8px;" data-i18n="tw_cat4"><i class='fa-solid fa-triangle-exclamation'></i> Gömülü Uygulama Sökücü</h3>
               <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px; line-height:1.5;" data-i18n="tw_deb_d">Bu işlemler, Windows'a entegre olmuş kaldırılmaz sistem yazılımlarını kalıcı ve sarsılmaz şekilde sistemden siler. <b style="color:#ff4757;">Yalnızca Geri Yükleme Noktası oluşturduysanız kullanın!</b></p>
 
               <div style="display:flex; gap:16px;">
@@ -724,8 +746,8 @@
               </div>
               <div class="warning-callout-box" style="display: flex; justify-content: center; align-items: flex-start; gap: 10px; background: rgba(255, 171, 0, 0.1); border: 1px solid rgba(255, 171, 0, 0.2); border-radius: 10px; padding: 12px 16px; margin-bottom: 24px; text-align: left;">
                 <i class="fa-solid fa-triangle-exclamation" style="color: #ffab00; font-size: 16px; margin-top: 2px;"></i>
-                <div class="warning-callout-text" style="font-size: 13px; color: rgba(255, 255, 255, 0.85); line-height: 1.5;" data-i18n="shut_smart_warn">
-                  Akıllı kapatmanın çalışabilmesi için <b>Ü Toolbox</b>'ın açık veya sistem tepsisinde çalışır durumda olması gerekmektedir.
+                <div class="warning-callout-text" style="font-size: 13px; color: rgba(255, 255, 255, 0.85); line-height: 1.5;" data-i18n="bg_tool_active_warn">
+                  Bu aracın çalışabilmesi için <b>Ü Toolbox</b>'ın ön planda veya sistem tepsisinde (arka planda) açık kalması gerekir.
                 </div>
               </div>
             </div>
@@ -810,7 +832,7 @@
            
            <div class="warning-callout-box" style="display: flex; justify-content: center; align-items: center; gap: 10px; background: rgba(255, 171, 0, 0.1); border: 1px solid rgba(255, 171, 0, 0.2); border-radius: 10px; padding: 12px 16px; margin-top: 24px;">
               <i class="fa-solid fa-triangle-exclamation" style="color: #ffab00; font-size: 16px;"></i>
-              <div class="warning-callout-text" style="font-size: 13px; color: rgba(255, 255, 255, 0.85); line-height: 1.5;" data-i18n="auto_ram_warn">Otomatik RAM temizliğinin çalışabilmesi için <b>Ü Toolbox</b>'ın açık veya sistem tepsisinde çalışır durumda olması gerekmektedir.</div>
+              <div class="warning-callout-text" style="font-size: 13px; color: rgba(255, 255, 255, 0.85); line-height: 1.5;" data-i18n="bg_tool_active_warn">Bu aracın çalışabilmesi için <b>Ü Toolbox</b>'ın ön planda veya sistem tepsisinde (arka planda) açık kalması gerekir.</div>
            </div>
         </div>
       </section>
@@ -946,6 +968,7 @@
         <h1 style="margin-bottom:4px; font-size:26px;" data-i18n="sub_clean_t">Gereksiz Dosya Temizliği</h1>
         <p style="font-size:14px; color:var(--text-muted);" data-i18n="sub_clean_p">Performans / Ortam Temizliği</p>
       </div>
+      <button class="btn btn-secondary" id="btn-page-history" style="margin-left:auto; width:auto; padding:10px 18px; font-size:14px;"><span data-i18n="btn_history">Temizlik Geçmişi</span></button>
     </header>
 
     <div id="clean-page-options" class="glass-panel" style="padding: 24px;">
@@ -997,12 +1020,9 @@
 
       </div>
 
-      <div style="display:flex; justify-content:space-between; margin-top:28px; align-items:center;">
-        <button class="btn btn-secondary" id="btn-page-history" style="width:auto; padding:12px 24px;"><span data-i18n="btn_history">Temizlik Geçmişi</span></button>
-        <div style="display:flex; align-items:center; gap:20px;">
-          <span id="total-selected-size" style="color:var(--primary); font-size:16px; font-weight:600; text-shadow:0 0 10px rgba(0, 136, 255, 0.4);">0.00 MB</span>
-          <button class="btn btn-primary glow-effect" id="btn-start-clean" style="width:auto; padding:12px 32px;" disabled><span data-i18n="btn_clean_s">Temizle Seçkisini Başlat</span></button>
-        </div>
+      <div class="clean-sticky-bar">
+        <span id="total-selected-size" style="color:var(--primary); font-size:16px; font-weight:600;">0.00 MB</span>
+        <button class="btn btn-primary" id="btn-start-clean" style="width:auto; padding:12px 32px;" disabled><span data-i18n="btn_clean_s">Temizle Seçkisini Başlat</span></button>
       </div>
     </div>
 
@@ -1026,7 +1046,7 @@
       <button class="btn btn-danger" id="btn-clear-history" style="margin-left:auto; width:auto; padding:8px 16px; font-size:13px; font-weight:600;" data-i18n="btn_clear_hist">Geçmişi Temizle</button>
     </header>
     <div class="glass-panel" style="padding:24px;">
-      <div id="history-list" style="max-height: 500px; overflow-y:auto; padding-right:12px; display:flex; flex-direction:column; gap:12px;"></div>
+      <div id="history-list" style="display:flex; flex-direction:column; gap:12px;"></div>
       <div id="history-empty" class="hidden" style="text-align:center; color:var(--text-muted); padding:40px 0; font-size:16px;">
         <span data-i18n="hist_empty">Hiçbir temizlik kaydı bulunamadı.</span>
       </div>
@@ -1292,29 +1312,39 @@
         </div>
 
         <!-- Sağ Taraf: İstatistikler -->
-        <div style="flex:2;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-            <h2 id="fc-stats-name" style="font-size:24px; margin:0; display:flex; align-items:center; gap:12px;"><span style="opacity:0.5;">...</span></h2>
-            <div style="display:flex; align-items:center; gap:8px;">
+        <div style="flex:2; min-width:0;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; margin-bottom:20px;">
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px; min-width:0; flex:1;">
+              <div style="display:inline-flex; align-items:center; gap:9px; min-width:0;">
+                <i class="fa-solid fa-folder-open" style="color:var(--primary); font-size:18px;"></i>
+                <h2 id="fc-stats-name" style="font-size:20px; font-weight:700; margin:0; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"><span style="opacity:0.5;">...</span></h2>
+              </div>
+              <div id="fc-stats-path-pill" style="display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:3px 9px; border-radius:6px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.07); color:var(--text-muted); font-size:12px; font-family:Consolas, monospace; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                <i class="fa-solid fa-location-dot" style="font-size:11px; opacity:0.7;"></i>
+                <span id="fc-stats-path" style="overflow:hidden; text-overflow:ellipsis;">...</span>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0; padding-top:4px;">
               <div id="fc-status-indicator" style="width:12px; height:12px; border-radius:50%; background:#555;"></div>
               <span id="fc-status-text" style="font-size:13px; color:var(--text-muted);" data-i18n="fc_status_waiting">Awaiting Folder</span>
             </div>
           </div>
-          <div id="fc-stats-path" style="font-size:13px; color:var(--text-muted); margin-bottom:24px;">Lütfen bir klasör seçin</div>
 
-          <div style="display:flex; flex-wrap:wrap; gap:32px; border-bottom:1px solid rgba(255,255,255,0.1); padding-bottom:12px; margin-bottom:24px;">
-            <div>
+          <div style="display:flex; flex-wrap:wrap; align-items:flex-start; gap:32px; border-top:1px solid rgba(255,255,255,0.06); border-bottom:1px solid rgba(255,255,255,0.08); padding:14px 0; margin-bottom:24px;">
+            <div style="display:flex; flex-direction:column; gap:4px;">
               <span style="font-size:12px; color:var(--text-muted);" data-i18n="fc_uncompressed_size">uncompressed size</span>
-              <span id="fc-uncompressed-size" style="font-size:18px; font-weight:600; margin-left:8px;">-</span>
+              <b id="fc-uncompressed-size" style="font-size:16px; color:var(--text-main);">-</b>
             </div>
-            <div>
+            <div style="display:flex; flex-direction:column; gap:4px;">
               <span style="font-size:12px; color:var(--text-muted);" data-i18n="fc_compressed_size">compressed size</span>
-              <span id="fc-compressed-size" style="font-size:18px; font-weight:600; margin-left:8px; color:var(--primary);">-</span>
-              <span id="fc-savings-percent" style="font-size:12px; color:var(--primary); margin-left:4px; font-weight:600; background:#0088ff26; padding:2px 6px; border-radius:4px; display:none;">-%0</span>
+              <div style="display:flex; align-items:center; gap:10px;">
+                <b id="fc-compressed-size" style="font-size:16px; color:var(--primary);">-</b>
+                <span id="fc-savings-percent" style="display:none; align-items:center; padding:2px 8px; border-radius:6px; background:rgba(46, 204, 113, 0.12); border:1px solid rgba(46, 204, 113, 0.28); color:#2ecc71; font-size:12.5px; font-weight:700;">-%0</span>
+              </div>
             </div>
-            <div>
+            <div style="display:flex; flex-direction:column; gap:4px;">
               <span style="font-size:12px; color:var(--text-muted);" data-i18n="fc_contained_files">contained files</span>
-              <span id="fc-contained-files" style="font-size:18px; font-weight:600; margin-left:8px;">-</span>
+              <b id="fc-contained-files" style="font-size:16px; color:var(--text-main);">-</b>
             </div>
           </div>
 
@@ -1326,21 +1356,21 @@
               <div class="fc-mode-card" data-mode="XPRESS4K" style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:16px; cursor:pointer; transition:all 0.2s;">
                 <div style="font-weight:600; margin-bottom:8px; font-size:14px;">XPRESS 4K</div>
                 <div style="font-size:12px; color:var(--text-muted); display:flex; justify-content:space-between;">
-                  <span>Hızlı</span>
+                  <span data-i18n="fc_mode_fast">Hızlı</span>
                 </div>
               </div>
 
               <div class="fc-mode-card" data-mode="XPRESS8K" style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:16px; cursor:pointer; transition:all 0.2s;">
                 <div style="font-weight:600; margin-bottom:8px; font-size:14px;">XPRESS 8K</div>
                 <div style="font-size:12px; color:var(--text-muted); display:flex; justify-content:space-between;">
-                  <span>Dengeli</span>
+                  <span data-i18n="fc_mode_balanced">Dengeli</span>
                 </div>
               </div>
 
               <div class="fc-mode-card" data-mode="XPRESS16K" style="background:rgba(255,255,255,0.05); border:1px solid rgba(255,255,255,0.1); border-radius:8px; padding:16px; cursor:pointer; transition:all 0.2s;">
                 <div style="font-weight:600; margin-bottom:8px; font-size:14px;">XPRESS 16K</div>
                 <div style="font-size:12px; color:var(--text-muted); display:flex; justify-content:space-between;">
-                  <span>Güçlü</span>
+                  <span data-i18n="fc_mode_strong">Güçlü</span>
                 </div>
               </div>
 
@@ -1360,7 +1390,7 @@
           <!-- İlerleme Çubuğu Alanı -->
           <div id="fc-progress-container" style="display:none;">
             <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
-              <span id="fc-progress-text" style="font-size:13px; font-weight:600;">Sıkıştırılıyor...</span>
+              <span id="fc-progress-text" style="font-size:13px; font-weight:600;" data-i18n="fc_progress_compressing">Sıkıştırılıyor...</span>
               <span id="fc-progress-percent" style="font-size:13px; color:var(--text-muted);">0%</span>
             </div>
             <div style="width:100%; height:6px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden;">
@@ -1421,7 +1451,7 @@
           </div>
           <div>
             <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase; font-weight:600; letter-spacing:0.5px;" data-i18n="dns_active_adapter_lbl">Aktif Ağ Bağdaştırıcısı</div>
-            <div id="dns-active-adapter-name" style="font-size:16px; font-weight:700; color:var(--text-main); margin-top:2px;">Taranıyor...</div>
+            <div id="dns-active-adapter-name" style="font-size:16px; font-weight:700; color:var(--text-main); margin-top:2px;">...</div>
             <div style="font-size:12px; color:var(--text-muted); margin-top:2px;">
               <span data-i18n="dns_current_lbl">Mevcut DNS:</span> <span id="dns-current-val" style="color:var(--primary); font-weight:600;">--</span>
             </div>
@@ -1429,10 +1459,10 @@
         </div>
 
         <div class="dns-header-actions">
-          <button id="btn-flush-dns-cache" class="btn btn-secondary btn-dns-action" title="DNS Önbelleğini Temizle">
+          <button id="btn-flush-dns-cache" class="btn btn-secondary btn-dns-action" title="DNS Önbelleğini Temizle" data-i18n-title="dns_flush_tip">
             <i class="fa-solid fa-broom"></i> <span data-i18n="dns_flush_btn">Önbelleği Temizle</span>
           </button>
-          <button id="btn-reset-dhcp-dns" class="btn btn-secondary btn-dns-action" title="Otomatik / DHCP DNS'e Dön">
+          <button id="btn-reset-dhcp-dns" class="btn btn-secondary btn-dns-action" title="Otomatik / DHCP DNS'e Dön" data-i18n-title="dns_reset_tip">
             <i class="fa-solid fa-rotate-left"></i> <span data-i18n="dns_reset_dhcp_btn">Varsayılana Sıfırla (DHCP)</span>
           </button>
           <button id="btn-start-dns-race" class="btn btn-primary glow-effect btn-dns-action btn-dns-race">
@@ -1490,7 +1520,7 @@
         </div>
 
         <div class="dns-header-actions">
-          <button id="btn-refresh-audio-devices" class="btn btn-secondary btn-dns-action" title="Aygıtları Yenile">
+          <button id="btn-refresh-audio-devices" class="btn btn-secondary btn-dns-action" title="Aygıtları Yenile" data-i18n-title="audio_refresh_tip">
             <i class="fa-solid fa-rotate"></i> <span data-i18n="audio_sync_refresh_btn">Aygıtları Yenile</span>
           </button>
           <button id="btn-toggle-audio-sync" class="btn btn-primary glow-effect btn-dns-action btn-dns-race" style="background:linear-gradient(135deg, #eb144c 0%, #ff5252 100%);">
@@ -1504,9 +1534,9 @@
       <!-- Bağlı Ses Çıkış Aygıtları Başlığı -->
       <div style="display:flex; justify-content:space-between; align-items:center; margin-top:6px;">
         <h3 style="font-size:17px; font-weight:700; color:var(--text-main); display:flex; align-items:center; gap:8px;">
-          <i class="fa-solid fa-sliders" style="color:#eb144c;"></i> Bağlı Ses Çıkış Aygıtları
+          <i class="fa-solid fa-sliders" style="color:#eb144c;"></i> <span data-i18n="audio_connected_devices">Bağlı Ses Çıkış Aygıtları</span>
         </h3>
-        <span id="audio-devices-count" style="font-size:12.5px; color:var(--text-muted); font-weight:600;">Taranıyor...</span>
+        <span id="audio-devices-count" style="font-size:12.5px; color:var(--text-muted); font-weight:600;">...</span>
       </div>
 
       <!-- Ses Aygıtları Kart Listesi -->
@@ -1550,7 +1580,7 @@
         </div>
 
         <div class="dns-header-actions" style="display:flex; gap:12px; align-items:center;">
-          <button id="btn-refresh-displays" class="btn btn-secondary btn-dns-action" title="Monitörleri Yenile">
+          <button id="btn-refresh-displays" class="btn btn-secondary btn-dns-action" title="Monitörleri Yenile" data-i18n-title="display_refresh_tip">
             <i class="fa-solid fa-rotate"></i> <span data-i18n="display_refresh_btn">Monitörleri Yenile</span>
           </button>
           <button id="btn-toggle-blackout" class="btn btn-primary glow-effect btn-dns-action btn-dns-race" style="background:linear-gradient(135deg, #6c5ce7 0%, #a55eea 100%);">
@@ -1605,7 +1635,7 @@
         </h3>
         <div style="display:flex; align-items:center; gap:12px;">
           <button id="btn-select-all-displays" class="btn btn-secondary" style="font-size:12px; padding:6px 14px; border-radius:6px;" data-i18n="display_select_all">Tümünü Seç</button>
-          <span id="displays-count" style="font-size:12.5px; color:var(--text-muted); font-weight:600;">Taranıyor...</span>
+          <span id="displays-count" style="font-size:12.5px; color:var(--text-muted); font-weight:600;">...</span>
         </div>
       </div>
 
@@ -1622,6 +1652,194 @@
 
     </div>
   </section>
+
+  <!-- ========================================== -->
+  <!-- OLED Ekran Koruyucu (Vinyet) Alt Sayfası   -->
+  <!-- ========================================== -->
+  <section id="subview-oled-vignette" class="sub-view" style="overflow-y:auto; padding:32px;">
+    <header class="view-header" style="display:flex; align-items:center; gap:16px; max-width:1100px; margin: 0 auto;">
+      <button id="btn-back-oled-vignette" class="btn-icon" style="background:transparent; border:none; color:var(--text-main); font-size:28px; cursor:pointer; padding:4px 8px; border-radius:8px; transition:0.2s;" data-i18n="btn_back">←</button>
+      <div>
+        <h1 style="margin-bottom:4px; font-size:26px;" data-i18n="sub_vignette_title">OLED Ekran Koruyucu</h1>
+        <p style="font-size:14px; color:var(--text-muted);" data-i18n="sub_vignette_desc">OLED panelleri korumak için ekran kenarlarına ayarlanabilir karartma katmanı uygulayın</p>
+      </div>
+    </header>
+
+    <div style="margin: 28px auto 0 auto; max-width: 1100px; display:flex; flex-direction:column; gap:20px; padding-bottom:60px;">
+
+      <!-- Ana Kontrol & Durum Paneli -->
+      <div class="glass-panel" style="padding:22px 26px; border-radius:14px; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:20px;">
+        <div style="display:flex; align-items:center; gap:16px; min-width:280px;">
+          <div id="vignette-master-icon" style="width:52px; height:52px; border-radius:14px; background:rgba(0, 210, 211, 0.12); color:#00d2d3; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; transition:0.3s ease;">
+            <i class="fa-solid fa-circle-half-stroke"></i>
+          </div>
+          <div>
+            <div style="font-size:12px; color:var(--text-muted); text-transform:uppercase; font-weight:600; letter-spacing:0.5px;" data-i18n="vignette_status_lbl">VİNYET DURUMU</div>
+            <div style="font-size:17px; font-weight:700; color:var(--text-main); margin-top:3px; display:flex; align-items:center; gap:8px;">
+              <span id="vignette-status-dot" style="display:inline-block; width:10px; height:10px; border-radius:50%; background:#94a3b8;"></span>
+              <span id="vignette-status-val" data-i18n="vignette_status_off">KAPALI</span>
+            </div>
+            <div style="font-size:12.5px; color:var(--text-muted); margin-top:3px;" data-i18n="vignette_hint">
+              Tıklamaları tamamen geçiren şeffaf katman tüm pencerelerin üzerinde çalışır.
+            </div>
+          </div>
+        </div>
+
+        <button id="btn-toggle-vignette" class="btn btn-primary glow-effect btn-dns-action btn-dns-race" style="background:linear-gradient(135deg, #00b894 0%, #00d2d3 100%); color:#071318;">
+          <i class="fa-solid fa-power-off"></i> <span id="btn-toggle-vignette-text" data-i18n="vignette_enable_btn">Vinyeti Etkinleştir</span>
+        </button>
+      </div>
+
+      <!-- Arka Plan Çalışma Uyarısı -->
+      <div class="glass-panel vignette-warn-banner" style="padding:14px 18px; border-radius:12px; border:1px solid rgba(241, 196, 15, 0.35); background:rgba(241, 196, 15, 0.08); color:#f1c40f; font-size:13px; display:flex; align-items:center; gap:12px; line-height:1.5;">
+        <i class="fa-solid fa-triangle-exclamation" style="font-size:18px; flex-shrink:0;"></i>
+        <span data-i18n="bg_tool_active_warn">Bu aracın çalışabilmesi için <b>Ü Toolbox</b>'ın ön planda veya sistem tepsisinde (arka planda) açık kalması gerekir.</span>
+      </div>
+
+      <!-- Etkileşimli Önizleme + Ayar Kaydırıcıları -->
+      <div class="vignette-workspace">
+
+        <!-- Sol: Etkileşimli Önizleme -->
+        <div class="glass-panel vignette-card">
+          <div class="vignette-card-head">
+            <span class="vignette-card-title" data-i18n="vignette_preview_title">ÖNİZLEME • TUTAMAÇLARI SÜRÜKLEYİN</span>
+            <button id="btn-vignette-reset" class="vignette-reset-btn" type="button">
+              <i class="fa-solid fa-rotate-left"></i> <span data-i18n="vignette_reset_edges">Tüm kenarları sıfırla</span>
+            </button>
+          </div>
+
+          <div id="vignette-preview-stage" class="vignette-preview-stage">
+            <!-- Dekoratif manzara arka planı (SVG) -->
+            <svg class="vignette-preview-bg" viewBox="0 0 640 360" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+              <defs>
+                <linearGradient id="vg-sky" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#191654"/>
+                  <stop offset="38%" stop-color="#8e2de2"/>
+                  <stop offset="68%" stop-color="#ff2e93"/>
+                  <stop offset="100%" stop-color="#ff9966"/>
+                </linearGradient>
+                <radialGradient id="vg-sun" cx="50%" cy="62%" r="22%">
+                  <stop offset="0%" stop-color="#fff8d6"/>
+                  <stop offset="45%" stop-color="#ffd166"/>
+                  <stop offset="100%" stop-color="rgba(255,153,102,0)"/>
+                </radialGradient>
+              </defs>
+              <rect width="640" height="360" fill="url(#vg-sky)"/>
+              <circle cx="320" cy="222" r="78" fill="url(#vg-sun)"/>
+              <path d="M0,255 Q85,195 170,235 T345,220 T520,242 L640,210 L640,360 L0,360 Z" fill="#4b1b7f" opacity="0.72"/>
+              <path d="M0,280 Q110,235 215,268 T430,252 T640,275 L640,360 L0,360 Z" fill="#2c0f54" opacity="0.88"/>
+              <path d="M0,312 Q140,278 290,304 T640,295 L640,360 L0,360 Z" fill="#130829"/>
+            </svg>
+
+            <!-- Canlı Vinyet Katmanları -->
+            <div id="vp-top" class="vignette-preview-edge"></div>
+            <div id="vp-right" class="vignette-preview-edge"></div>
+            <div id="vp-bottom" class="vignette-preview-edge"></div>
+            <div id="vp-left" class="vignette-preview-edge"></div>
+
+            <!-- Kılavuz Çizgiler -->
+            <div id="vg-top" class="vignette-guide vignette-guide-h"></div>
+            <div id="vg-bottom" class="vignette-guide vignette-guide-h"></div>
+            <div id="vg-left" class="vignette-guide vignette-guide-v"></div>
+            <div id="vg-right" class="vignette-guide vignette-guide-v"></div>
+
+            <!-- Sürüklenebilir Tutamaçlar -->
+            <div id="vh-top" class="vignette-handle vignette-handle-h" data-edge="top"><i class="fa-solid fa-arrows-up-down"></i></div>
+            <div id="vh-bottom" class="vignette-handle vignette-handle-h" data-edge="bottom"><i class="fa-solid fa-arrows-up-down"></i></div>
+            <div id="vh-left" class="vignette-handle vignette-handle-v" data-edge="left"><i class="fa-solid fa-arrows-left-right"></i></div>
+            <div id="vh-right" class="vignette-handle vignette-handle-v" data-edge="right"><i class="fa-solid fa-arrows-left-right"></i></div>
+          </div>
+
+          <div class="vignette-monitors-bar">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
+              <span class="vignette-monitors-lbl"><i class="fa-solid fa-desktop" style="color:#00d2d3;"></i> <span data-i18n="vignette_target_monitors">Hedef Monitörler</span></span>
+              <button id="btn-vignette-refresh-displays" class="vignette-reset-btn" type="button" title="Monitörleri Yenile" data-i18n-title="display_refresh_tip">
+                <i class="fa-solid fa-rotate"></i>
+              </button>
+            </div>
+            <div id="vignette-displays-list" class="vignette-displays-list"></div>
+          </div>
+        </div>
+
+        <!-- Sağ: Yoğunluk ve Kenar Mesafesi Kaydırıcıları -->
+        <div class="glass-panel vignette-card vignette-controls-card">
+          <div class="vignette-slider-group">
+            <div class="vignette-slider-row">
+              <label for="vignette-slider-intensity" class="vignette-slider-lbl" data-i18n="vignette_intensity_lbl">Yoğunluk</label>
+              <input id="vignette-slider-intensity" type="range" min="0" max="100" value="65" class="vignette-slider">
+              <span id="vignette-val-intensity" class="vignette-slider-val">65%</span>
+            </div>
+          </div>
+
+          <div class="vignette-divider"></div>
+
+          <div class="vignette-vsliders-grid">
+            <div class="vignette-vslider-col" data-slider-key="top">
+              <span id="vignette-val-top" class="vignette-vslider-val">12%</span>
+              <div class="vignette-vslider-track-wrap">
+                <input id="vignette-slider-top" type="range" min="0" max="50" value="12" class="vignette-slider vignette-slider-vertical">
+              </div>
+              <label for="vignette-slider-top" class="vignette-vslider-lbl" data-i18n="vignette_edge_top">Üst</label>
+            </div>
+            <div class="vignette-vslider-col" data-slider-key="right">
+              <span id="vignette-val-right" class="vignette-vslider-val">10%</span>
+              <div class="vignette-vslider-track-wrap">
+                <input id="vignette-slider-right" type="range" min="0" max="50" value="10" class="vignette-slider vignette-slider-vertical">
+              </div>
+              <label for="vignette-slider-right" class="vignette-vslider-lbl" data-i18n="vignette_edge_right">Sağ</label>
+            </div>
+            <div class="vignette-vslider-col" data-slider-key="bottom">
+              <span id="vignette-val-bottom" class="vignette-vslider-val">14%</span>
+              <div class="vignette-vslider-track-wrap">
+                <input id="vignette-slider-bottom" type="range" min="0" max="50" value="14" class="vignette-slider vignette-slider-vertical">
+              </div>
+              <label for="vignette-slider-bottom" class="vignette-vslider-lbl" data-i18n="vignette_edge_bottom">Alt</label>
+            </div>
+            <div class="vignette-vslider-col" data-slider-key="left">
+              <span id="vignette-val-left" class="vignette-vslider-val">10%</span>
+              <div class="vignette-vslider-track-wrap">
+                <input id="vignette-slider-left" type="range" min="0" max="50" value="10" class="vignette-slider vignette-slider-vertical">
+              </div>
+              <label for="vignette-slider-left" class="vignette-vslider-lbl" data-i18n="vignette_edge_left">Sol</label>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- Hızlı Erişim Kısayol Özelleştirme Penceresi -->
+  <div id="qa-modal-overlay" class="qa-modal-overlay hidden">
+    <div class="qa-modal" role="dialog" aria-modal="true" aria-labelledby="qa-modal-title">
+      <div class="qa-modal-header">
+        <div>
+          <h3 id="qa-modal-title" data-i18n="qa_modal_title">Hızlı Erişim Kısayollarını Özelleştir</h3>
+          <p data-i18n="qa_modal_desc">Sistem Özeti ekranında görmek istediğiniz en fazla 4 aracı seçin.</p>
+        </div>
+        <button id="btn-qa-modal-close" class="qa-modal-close" type="button" aria-label="Kapat">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="qa-modal-meta">
+        <span id="qa-selection-count" class="qa-counter-badge">0 / 4</span>
+      </div>
+      <div id="qa-order-section" class="qa-order-section hidden">
+        <div class="qa-order-hint"><i class="fa-solid fa-grip-vertical"></i> <span data-i18n="qa_order_hint">Sıralamak için sürükleyin</span></div>
+        <div id="qa-order-bar" class="qa-order-bar"></div>
+      </div>
+      <div class="qa-picker-scroll">
+        <div id="qa-picker-grid" class="qa-picker-grid"></div>
+      </div>
+      <div class="qa-modal-footer">
+        <button id="btn-qa-reset" class="btn btn-secondary" type="button" data-i18n="qa_btn_reset">Varsayılana Sıfırla</button>
+        <div class="qa-modal-footer-right">
+          <button id="btn-qa-cancel" class="btn btn-secondary" type="button" data-i18n="qa_btn_cancel">İptal</button>
+          <button id="btn-qa-save" class="btn btn-primary" type="button" data-i18n="qa_btn_save">Kaydet</button>
+        </div>
+      </div>
+    </div>
+  </div>
 </body>
 
 </html>

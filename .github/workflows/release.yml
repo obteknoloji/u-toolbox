@@ -34,6 +34,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Build AudioBridge.exe
+        run: |
+          & "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:exe /platform:x64 /unsafe /optimize+ /out:bin\AudioBridge.exe bin\AudioBridge.cs
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path "bin\AudioBridge.exe")) {
+            Write-Error "AudioBridge.exe compilation failed!"
+            exit 1
+          }
+
       - name: Build and Publish Electron App
         run: npm run release
         env:
